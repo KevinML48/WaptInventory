@@ -1,0 +1,47 @@
+# Build outputs
+[Bb]in/
+[Oo]bj/
+artifacts/
+TestResults/
+
+# Visual Studio / editor state
+.vs/
+.vscode/
+*.user
+*.rsuser
+*.suo
+
+# Python local environment
+.venv/
+__pycache__/
+*.py[cod]
+
+# Local databases, logs and runtime files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-*
+*.log
+logs/
+*.pid
+process-tree-test.pid
+
+# Local publish and staging leftovers
+publish/
+package-prep/
+staging/
+
+# Secrets and local certificates
+.env
+.env.*
+*.p12
+*.pfx
+*.pem
+*.key
+*.crt
+*.cer
+
+# OS leftovers
+Thumbs.db
+.DS_Store
