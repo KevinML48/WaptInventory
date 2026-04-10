@@ -3,6 +3,7 @@ using Xunit;
 
 namespace WaptInventory.Infrastructure.Tests;
 
+[Collection(EnvironmentVariableTestCollection.Name)]
 public sealed class WaptInstalledConfigurationResolverTests : IDisposable
 {
     private readonly string _temporaryDirectoryPath;
@@ -242,11 +243,132 @@ public sealed class WaptInstalledConfigurationResolverTests : IDisposable
         Assert.Equal(personalCertificatePrivateKeyPath, resolvedSettings.ClientPrivateKeyPath);
     }
 
+    [Fact]
+    public void ResolveLocalWaptPythonExecutablePath_FallsBackToDetectedRuntime_WhenConfiguredAbsolutePathIsStale()
+    {
+        var runtimeDirectory = Path.Combine(_temporaryDirectoryPath, "wapt-runtime");
+        var runtimePythonPath = Path.Combine(runtimeDirectory, "python.exe");
+
+        Directory.CreateDirectory(runtimeDirectory);
+        File.WriteAllText(Path.Combine(runtimeDirectory, "common.py"), "# fake runtime\n");
+        File.WriteAllText(runtimePythonPath, string.Empty);
+
+        using var environmentScope = new EnvironmentVariableScope(new Dictionary<string, string?>
+        {
+            ["WAPTINVENTORY_WAPT_RUNTIME_DIR"] = runtimeDirectory,
+        });
+
+        var resolvedPythonExecutablePath = WaptInstalledConfigurationResolver.ResolveLocalWaptPythonExecutablePath(
+            Path.Combine(_temporaryDirectoryPath, "missing-profile", "python.exe"));
+
+        Assert.Equal(runtimePythonPath, resolvedPythonExecutablePath);
+    }
+
+    [Fact]
+    public void ResolveEffectiveSettings_RestoresPortableDefaultBridgeScript_WhenStoredScriptPathIsStale()
+    {
+        var defaultBridgeScriptPath = WaptInstalledConfigurationResolver.ResolveDefaultBridgeScriptPath();
+        Assert.False(string.IsNullOrWhiteSpace(defaultBridgeScriptPath));
+
+        var resolvedSettings = WaptInstalledConfigurationResolver.ResolveEffectiveSettings(
+            new WaptApplicationSettings
+            {
+                AuthenticationMode = WaptAuthenticationMode.UserNamePassword,
+                BridgeScriptPath = Path.Combine(_temporaryDirectoryPath, "missing-bridge.py"),
+                PythonExecutablePath = "python.exe",
+                WaptServerUrl = "https://wapt.example.local",
+                UserName = "svc-wapt",
+                ConnectionPassword = "top-secret",
+                TimeoutSeconds = 90,
+                VerifySsl = true,
+            });
+
+        Assert.Equal(defaultBridgeScriptPath, resolvedSettings.BridgeScriptPath);
+        Assert.Equal(Path.GetDirectoryName(defaultBridgeScriptPath), resolvedSettings.WorkingDirectory);
+    }
+
+    [Fact]
+    public void ResolveEffectiveSettings_PreservesExplicitExecutableMode_WhenStoredScriptPathIsStale()
+    {
+        var explicitBridgeExecutablePath = Path.Combine(_temporaryDirectoryPath, "custom-bridge.cmd");
+        File.WriteAllText(explicitBridgeExecutablePath, string.Empty);
+
+        var resolvedSettings = WaptInstalledConfigurationResolver.ResolveEffectiveSettings(
+            new WaptApplicationSettings
+            {
+                AuthenticationMode = WaptAuthenticationMode.UserNamePassword,
+                BridgeExecutablePath = explicitBridgeExecutablePath,
+                BridgeScriptPath = Path.Combine(_temporaryDirectoryPath, "missing-bridge.py"),
+                PythonExecutablePath = "python.exe",
+                WaptServerUrl = "https://wapt.example.local",
+                UserName = "svc-wapt",
+                ConnectionPassword = "top-secret",
+                TimeoutSeconds = 90,
+                VerifySsl = true,
+            });
+
+        Assert.Equal(explicitBridgeExecutablePath, resolvedSettings.BridgeExecutablePath);
+        Assert.Null(resolvedSettings.BridgeScriptPath);
+        Assert.Null(resolvedSettings.WorkingDirectory);
+    }
+
+    [Fact]
+    public void PrepareForPersistence_RemovesPortableDefaultBridgePaths()
+    {
+        var defaultBridgeScriptPath = WaptInstalledConfigurationResolver.ResolveDefaultBridgeScriptPath();
+        var defaultBridgeWorkingDirectory = WaptInstalledConfigurationResolver.ResolveDefaultBridgeWorkingDirectory(defaultBridgeScriptPath);
+
+        Assert.False(string.IsNullOrWhiteSpace(defaultBridgeScriptPath));
+        Assert.False(string.IsNullOrWhiteSpace(defaultBridgeWorkingDirectory));
+
+        var persistedSettings = WaptInstalledConfigurationResolver.PrepareForPersistence(
+            new WaptApplicationSettings
+            {
+                AuthenticationMode = WaptAuthenticationMode.UserNamePassword,
+                BridgeScriptPath = defaultBridgeScriptPath,
+                WorkingDirectory = defaultBridgeWorkingDirectory,
+                PythonExecutablePath = "python.exe",
+                WaptServerUrl = "https://wapt.example.local",
+                UserName = "svc-wapt",
+                ConnectionPassword = "top-secret",
+                TimeoutSeconds = 90,
+                VerifySsl = true,
+            });
+
+        Assert.Null(persistedSettings.BridgeScriptPath);
+        Assert.Null(persistedSettings.WorkingDirectory);
+        Assert.Equal("python.exe", persistedSettings.PythonExecutablePath);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_temporaryDirectoryPath))
         {
             Directory.Delete(_temporaryDirectoryPath, recursive: true);
+        }
+    }
+
+    private sealed class EnvironmentVariableScope : IDisposable
+    {
+        private readonly Dictionary<string, string?> _originalValues;
+
+        public EnvironmentVariableScope(IReadOnlyDictionary<string, string?> variables)
+        {
+            _originalValues = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var variable in variables)
+            {
+                _originalValues[variable.Key] = Environment.GetEnvironmentVariable(variable.Key);
+                Environment.SetEnvironmentVariable(variable.Key, variable.Value);
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (var originalValue in _originalValues)
+            {
+                Environment.SetEnvironmentVariable(originalValue.Key, originalValue.Value);
+            }
         }
     }
 }

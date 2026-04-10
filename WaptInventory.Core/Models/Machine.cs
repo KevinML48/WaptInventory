@@ -14,6 +14,14 @@ public sealed class Machine
 
     public string? IpAddress { get; set; }
 
+    public string? Site { get; set; }
+
+    public string? OrganizationalUnit { get; set; }
+
+    public string? DirectoryDistinguishedName { get; set; }
+
+    public string? Status { get; set; }
+
     public DateTimeOffset? LastSeenAtUtc { get; set; }
 
     public ICollection<MachinePackage> MachinePackages { get; } = new List<MachinePackage>();

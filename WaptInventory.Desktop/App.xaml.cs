@@ -1,5 +1,4 @@
 ﻿using System.Windows;
-using System.IO;
 using WaptInventory.Core.Services;
 using WaptInventory.Core.Settings;
 using WaptInventory.Desktop.Services;
@@ -58,6 +57,7 @@ public partial class App : Application
 
 			var packagesViewModel = new PackagesViewModel(inventoryDataService, navigationService);
 			var machinesViewModel = new MachinesViewModel(inventoryDataService, navigationService);
+			var activityViewModel = new ActivityViewModel(inventoryDataService);
 			var settingsViewModel = new SettingsViewModel(
 				applicationSettingsService,
 				inventoryDataService,
@@ -72,17 +72,20 @@ public partial class App : Application
 
 			inventoryViewRefreshService.Register(packagesViewModel.InitializeAsync);
 			inventoryViewRefreshService.Register(machinesViewModel.InitializeAsync);
+			inventoryViewRefreshService.Register(activityViewModel.InitializeAsync);
 			inventoryViewRefreshService.Register(settingsViewModel.InitializeAsync);
 
 			await Task.WhenAll(
 				packagesViewModel.InitializeAsync(),
 				machinesViewModel.InitializeAsync(),
+				activityViewModel.InitializeAsync(),
 				settingsViewModel.InitializeAsync(),
 				dashboardViewModel.InitializeAsync());
 
 			viewModelFactories[MainWindowViewModel.DashboardViewKey] = () => dashboardViewModel;
-			viewModelFactories[MainWindowViewModel.PackagesViewKey] = () => packagesViewModel;
 			viewModelFactories[MainWindowViewModel.MachinesViewKey] = () => machinesViewModel;
+			viewModelFactories[MainWindowViewModel.PackagesViewKey] = () => packagesViewModel;
+			viewModelFactories[MainWindowViewModel.ActivityViewKey] = () => activityViewModel;
 			viewModelFactories[MainWindowViewModel.SettingsViewKey] = () => settingsViewModel;
 
 			var mainWindowViewModel = new MainWindowViewModel(navigationService);
@@ -102,16 +105,13 @@ public partial class App : Application
 
 	private static WaptApplicationSettings CreateStartupFallbackSettings()
 	{
-		var defaultBridgeScriptPath = ResolveDefaultBridgeScriptPath();
-		var defaultBridgeWorkingDirectory = ResolveDefaultBridgeWorkingDirectory(defaultBridgeScriptPath);
-
 		var startupSettings = new WaptApplicationSettings
 		{
 			BridgeExecutablePath = ReadEnvironmentValue("WAPTINVENTORY_WAPT_EXECUTABLE"),
 			PythonExecutablePath = ReadEnvironmentValue("WAPTINVENTORY_WAPT_PYTHON")
 				?? WaptInstalledConfigurationResolver.ResolveLocalWaptPythonExecutablePath()
 				?? "python.exe",
-			BridgeScriptPath = ReadEnvironmentValue("WAPTINVENTORY_WAPT_SCRIPT") ?? defaultBridgeScriptPath,
+			BridgeScriptPath = ReadEnvironmentValue("WAPTINVENTORY_WAPT_SCRIPT"),
 			ClientPkcs12Path = ReadEnvironmentValue(WaptBridgeEnvironmentVariables.ClientPkcs12Path),
 			ClientPkcs12Password = ReadSecretEnvironmentValue(WaptBridgeEnvironmentVariables.ClientPkcs12Password),
 			ClientCertificatePath = ReadEnvironmentValue("WAPTINVENTORY_WAPT_CLIENT_CERT"),
@@ -119,7 +119,7 @@ public partial class App : Application
 			ServerCertificateAuthorityPath = ReadEnvironmentValue("WAPTINVENTORY_WAPT_CA_CERT"),
 			VerifySsl = ReadSslVerificationFromEnvironment(),
 			BridgeArguments = ReadEnvironmentValue("WAPTINVENTORY_WAPT_ARGS"),
-			WorkingDirectory = ReadEnvironmentValue("WAPTINVENTORY_WAPT_WORKDIR") ?? defaultBridgeWorkingDirectory,
+			WorkingDirectory = ReadEnvironmentValue("WAPTINVENTORY_WAPT_WORKDIR"),
 			WaptServerUrl = ReadEnvironmentValue("WAPTINVENTORY_WAPT_SERVER_URL"),
 			ConnectionProfileName = ReadEnvironmentValue("WAPTINVENTORY_WAPT_PROFILE_NAME"),
 			UserName = ReadEnvironmentValue("WAPTINVENTORY_WAPT_USERNAME") ?? ReadEnvironmentValue("WAPT_USERNAME"),
@@ -161,49 +161,6 @@ public partial class App : Application
 			"0" or "FALSE" or "NO" or "OFF" => false,
 			_ => true,
 		};
-	}
-
-	private static string? ResolveDefaultBridgeScriptPath()
-	{
-		var candidateRelativePaths = new[]
-		{
-			Path.Combine("scripts", "wapt_inventory_bridge.py"),
-			Path.Combine("WaptInventory.WaptBridge", "scripts", "wapt_inventory_bridge.py"),
-		};
-
-		foreach (var candidateRelativePath in candidateRelativePaths)
-		{
-			var directCandidate = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, candidateRelativePath));
-			if (File.Exists(directCandidate))
-			{
-				return directCandidate;
-			}
-		}
-
-		var currentDirectory = new DirectoryInfo(AppContext.BaseDirectory);
-
-		for (var depth = 0; currentDirectory is not null && depth < 8; depth++)
-		{
-			foreach (var candidateRelativePath in candidateRelativePaths)
-			{
-				var candidate = Path.Combine(currentDirectory.FullName, candidateRelativePath);
-				if (File.Exists(candidate))
-				{
-					return candidate;
-				}
-			}
-
-			currentDirectory = currentDirectory.Parent;
-		}
-
-		return null;
-	}
-
-	private static string? ResolveDefaultBridgeWorkingDirectory(string? bridgeScriptPath)
-	{
-		return string.IsNullOrWhiteSpace(bridgeScriptPath)
-			? null
-			: Path.GetDirectoryName(bridgeScriptPath);
 	}
 }
 

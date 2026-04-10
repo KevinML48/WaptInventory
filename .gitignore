@@ -31,6 +31,9 @@ process-tree-test.pid
 publish/
 package-prep/
 staging/
+/desktop-win-x64/
+/wapt-pilot/
+/cache/
 
 # Secrets and local certificates
 .env

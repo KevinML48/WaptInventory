@@ -42,7 +42,7 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel>
-                    <TextBlock Text="Recherche par nom" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
+                    <TextBlock Text="Recherche" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
                     <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
                 </StackPanel>
 

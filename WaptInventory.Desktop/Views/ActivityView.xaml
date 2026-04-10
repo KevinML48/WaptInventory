@@ -1,0 +1,202 @@
+<UserControl x:Class="WaptInventory.Desktop.Views.ActivityView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d"
+             d:DesignHeight="720"
+             d:DesignWidth="980">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Grid Margin="0,0,0,6">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="16" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="16" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="16" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Border Style="{StaticResource CardBorderStyle}"
+                    Padding="24"
+                    Background="{StaticResource HeroPanelBrush}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="260" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel>
+                        <TextBlock Text="SUIVI DES LECTURES"
+                                   Style="{StaticResource EyebrowTextStyle}" />
+                        <TextBlock Margin="0,8,0,0"
+                                   Text="{Binding Title}"
+                                   Style="{StaticResource SectionTitleTextStyle}" />
+                        <TextBlock Margin="0,10,0,0"
+                                   Text="{Binding Description}"
+                                   Style="{StaticResource MutedTextStyle}"
+                                   FontSize="14" />
+                        <Border Margin="0,16,0,0"
+                                Padding="12,8"
+                                Background="{StaticResource AccentSoftBrush}"
+                                CornerRadius="12"
+                                HorizontalAlignment="Left">
+                            <TextBlock Text="{Binding LatestActivitySummaryText}"
+                                       Foreground="{StaticResource AccentBrush}"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       TextWrapping="Wrap" />
+                        </Border>
+                    </StackPanel>
+
+                    <Border Grid.Column="1"
+                            Padding="18"
+                            Background="#AAFFFFFF"
+                            BorderBrush="#55E0D7CB"
+                            BorderThickness="1"
+                            CornerRadius="18">
+                        <StackPanel>
+                            <TextBlock Text="Derniere lecture"
+                                       Style="{StaticResource EyebrowTextStyle}" />
+                            <TextBlock Margin="0,10,0,0"
+                                       Text="{Binding LatestActivityStateText}"
+                                       FontFamily="Bahnschrift"
+                                       FontSize="20"
+                                       FontWeight="SemiBold" />
+                            <TextBlock Margin="0,10,0,0"
+                                       Text="{Binding LatestModeText}"
+                                       Style="{StaticResource MutedTextStyle}" />
+                            <TextBlock Margin="0,6,0,0"
+                                       Text="{Binding LatestCompletedText}"
+                                       Style="{StaticResource MutedTextStyle}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0"
+                        Style="{StaticResource CardBorderStyle}"
+                        Padding="18">
+                    <StackPanel>
+                        <TextBlock Text="Lectures enregistrees"
+                                   Style="{StaticResource MutedTextStyle}" />
+                        <TextBlock Margin="0,8,0,0"
+                                   Text="{Binding HistoryCount}"
+                                   FontFamily="Bahnschrift"
+                                   FontSize="28"
+                                   FontWeight="SemiBold" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="2"
+                        Style="{StaticResource CardBorderStyle}"
+                        Padding="18">
+                    <StackPanel>
+                        <TextBlock Text="Lectures avec issue"
+                                   Style="{StaticResource MutedTextStyle}" />
+                        <TextBlock Margin="0,8,0,0"
+                                   Text="{Binding HistoriesWithIssuesCount}"
+                                   FontFamily="Bahnschrift"
+                                   FontSize="28"
+                                   FontWeight="SemiBold" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="4"
+                        Style="{StaticResource CardBorderStyle}"
+                        Padding="18">
+                    <StackPanel>
+                        <TextBlock Text="Lectures avec anomalies"
+                                   Style="{StaticResource MutedTextStyle}" />
+                        <TextBlock Margin="0,8,0,0"
+                                   Text="{Binding HistoriesWithAnomaliesCount}"
+                                   FontFamily="Bahnschrift"
+                                   FontSize="28"
+                                   FontWeight="SemiBold" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="6"
+                        Style="{StaticResource ToneCardBorderStyle}"
+                        Padding="18">
+                    <StackPanel>
+                        <TextBlock Text="Derniere reussite"
+                                   Style="{StaticResource MutedTextStyle}" />
+                        <TextBlock Margin="0,8,0,0"
+                                   Text="{Binding LastSuccessText}"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <Border Grid.Row="4"
+                    Style="{StaticResource ToneCardBorderStyle}"
+                    Padding="18">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="220" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel>
+                        <TextBlock Text="Recherche"
+                                   Style="{StaticResource EyebrowTextStyle}" />
+                        <TextBox Margin="0,6,0,0"
+                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Statut"
+                                   Style="{StaticResource EyebrowTextStyle}" />
+                        <ComboBox Margin="0,6,0,0"
+                                  ItemsSource="{Binding StatusFilters}"
+                                  SelectedItem="{Binding SelectedStatusFilter}" />
+                    </StackPanel>
+
+                    <TextBlock Grid.Column="4"
+                               VerticalAlignment="Bottom"
+                               Text="{Binding ResultCountText}"
+                               Style="{StaticResource MutedTextStyle}" />
+                </Grid>
+            </Border>
+
+            <Border Grid.Row="6"
+                    Style="{StaticResource CardBorderStyle}"
+                    Padding="0"
+                    ClipToBounds="True">
+                <DataGrid ItemsSource="{Binding ActivityItems}"
+                          AutoGenerateColumns="False"
+                          BorderThickness="0">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Etat" Width="150" Binding="{Binding StateText}" />
+                        <DataGridTextColumn Header="Mode" Width="200" Binding="{Binding Mode}" />
+                        <DataGridTextColumn Header="Debut" Width="150" Binding="{Binding StartedAtLocal, StringFormat={}{0:dd/MM/yyyy HH:mm}}" />
+                        <DataGridTextColumn Header="Fin" Width="150" Binding="{Binding CompletedAtLocal, StringFormat={}{0:dd/MM/yyyy HH:mm}, TargetNullValue=-}" />
+                        <DataGridTextColumn Header="Machines" Width="90" Binding="{Binding MachinesProcessedCount}" />
+                        <DataGridTextColumn Header="Paquets" Width="90" Binding="{Binding PackagesProcessedCount}" />
+                        <DataGridTextColumn Header="Ignores" Width="80" Binding="{Binding IgnoredElementsCount}" />
+                        <DataGridTextColumn Header="Anomalies" Width="90" Binding="{Binding AnomaliesCount}" />
+                        <DataGridTextColumn Header="Diagnostic" Width="*" Binding="{Binding Summary}" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Border>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

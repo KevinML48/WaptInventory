@@ -38,11 +38,14 @@ public sealed class WaptMachineSnapshot
     [JsonPropertyName("site")]
     public string? Site { get; init; }
 
-    [JsonPropertyName("group")]
-    public string? Group { get; init; }
-
     [JsonPropertyName("organizationalUnit")]
     public string? OrganizationalUnit { get; init; }
+
+    [JsonPropertyName("directoryDistinguishedName")]
+    public string? DirectoryDistinguishedName { get; init; }
+
+    [JsonPropertyName("status")]
+    public string? Status { get; init; }
 
     [JsonPropertyName("lastContactAtUtc")]
     [JsonConverter(typeof(LenientNullableDateTimeOffsetJsonConverter))]

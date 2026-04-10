@@ -28,9 +28,24 @@ public sealed class MachineConfiguration : IEntityTypeConfiguration<Machine>
         builder.Property(machine => machine.IpAddress)
             .HasMaxLength(64);
 
+        builder.Property(machine => machine.Site)
+            .HasMaxLength(255);
+
+        builder.Property(machine => machine.OrganizationalUnit)
+            .HasMaxLength(1024);
+
+        builder.Property(machine => machine.DirectoryDistinguishedName)
+            .HasMaxLength(2048);
+
+        builder.Property(machine => machine.Status)
+            .HasMaxLength(128);
+
         builder.Property(machine => machine.LastSeenAtUtc);
 
         builder.HasIndex(machine => machine.Hostname);
+        builder.HasIndex(machine => machine.OrganizationalUnit);
+        builder.HasIndex(machine => machine.LastSeenAtUtc);
+        builder.HasIndex(machine => machine.Status);
         builder.HasIndex(machine => machine.WaptHostId)
             .IsUnique();
     }

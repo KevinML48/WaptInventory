@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using WaptInventory.Core.Services;
@@ -22,31 +24,36 @@ public partial class MachinesViewModel : ViewModelBase
         {
             "Toutes les machines",
             "Contact recent",
-            "Avec packages",
+            "Avec packages cd48",
         };
 
         SortOptions = new[]
         {
+            "OU puis nom",
             "Nom (A-Z)",
             "Nom (Z-A)",
             "Dernier contact",
-            "Nombre de paquets",
+            "Nombre de paquets cd48",
         };
 
         Machines = new ObservableCollection<MachineListItem>();
+        MachinesView = CollectionViewSource.GetDefaultView(Machines);
+        MachinesView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(MachineListItem.OrganizationalUnitPath)));
         SelectedMachineFilter = MachineFilters[0];
         SelectedSortOption = SortOptions[0];
     }
 
     public string Title => "Machines";
 
-    public string Description => "Consultez les machines lues depuis le serveur WAPT connecte. La liste affiche le cache local issu de la derniere lecture WAPT.";
+    public string Description => "Consultez toutes les machines lues depuis WAPT. La liste est groupee par OU et affiche le nombre de packages cd48 vus sur chaque poste.";
 
     public IReadOnlyList<string> MachineFilters { get; }
 
     public IReadOnlyList<string> SortOptions { get; }
 
     public ObservableCollection<MachineListItem> Machines { get; }
+
+    public ICollectionView MachinesView { get; }
 
     public string ResultCountText => Machines.Count switch
     {
@@ -57,15 +64,19 @@ public partial class MachinesViewModel : ViewModelBase
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        var machines = await _inventoryDataService.GetMachinesAsync(cancellationToken);
+        var machines = await _inventoryDataService.GetMachineOverviewsAsync(cancellationToken);
 
         _allMachines = machines
             .Select(machine => new MachineListItem
             {
-                MachineId = machine.Id,
-                Name = machine.Hostname,
-                LastContactAtUtc = machine.LastSeenAtUtc,
-                PackageCount = machine.MachinePackages.Count,
+                MachineId = machine.MachineId,
+                Name = machine.Name,
+                FullyQualifiedDomainName = machine.FullyQualifiedDomainName ?? string.Empty,
+                Site = machine.Site ?? "-",
+                OrganizationalUnitPath = machine.OrganizationalUnitDisplayPath,
+                Status = machine.Status ?? "-",
+                LastContactAtUtc = machine.LastContactAtUtc,
+                PackageCount = machine.PackageCount,
             })
             .ToList();
 
@@ -113,19 +124,20 @@ public partial class MachinesViewModel : ViewModelBase
     {
         var recentThreshold = DateTimeOffset.UtcNow.AddDays(-2);
         IEnumerable<MachineListItem> filteredMachines = _allMachines
-            .Where(machine => MatchesSearch(machine))
+            .Where(MatchesSearch)
             .Where(machine => SelectedMachineFilter switch
             {
                 "Contact recent" => machine.LastContactAtUtc is not null && machine.LastContactAtUtc >= recentThreshold,
-                "Avec packages" => machine.PackageCount > 0,
+                "Avec packages cd48" => machine.PackageCount > 0,
                 _ => true,
             });
 
         filteredMachines = SelectedSortOption switch
         {
+            "OU puis nom" => filteredMachines.OrderBy(machine => machine.OrganizationalUnitPath).ThenBy(machine => machine.Name),
             "Nom (Z-A)" => filteredMachines.OrderByDescending(machine => machine.Name),
             "Dernier contact" => filteredMachines.OrderByDescending(machine => machine.LastContactAtUtc ?? DateTimeOffset.MinValue).ThenBy(machine => machine.Name),
-            "Nombre de paquets" => filteredMachines.OrderByDescending(machine => machine.PackageCount).ThenBy(machine => machine.Name),
+            "Nombre de paquets cd48" => filteredMachines.OrderByDescending(machine => machine.PackageCount).ThenBy(machine => machine.Name),
             _ => filteredMachines.OrderBy(machine => machine.Name),
         };
 
@@ -137,6 +149,7 @@ public partial class MachinesViewModel : ViewModelBase
         }
 
         OnPropertyChanged(nameof(ResultCountText));
+        MachinesView.Refresh();
     }
 
     private bool MatchesSearch(MachineListItem machine)
@@ -146,6 +159,10 @@ public partial class MachinesViewModel : ViewModelBase
             return true;
         }
 
-        return machine.Name.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
+        return machine.Name.Contains(SearchText, StringComparison.OrdinalIgnoreCase)
+            || machine.FullyQualifiedDomainName.Contains(SearchText, StringComparison.OrdinalIgnoreCase)
+            || machine.Site.Contains(SearchText, StringComparison.OrdinalIgnoreCase)
+            || machine.OrganizationalUnitPath.Contains(SearchText, StringComparison.OrdinalIgnoreCase)
+            || machine.Status.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
     }
 }

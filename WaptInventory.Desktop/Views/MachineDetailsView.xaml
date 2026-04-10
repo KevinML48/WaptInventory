@@ -49,8 +49,14 @@
                 <StackPanel>
                     <TextBlock Text="Derniere lecture WAPT pour cette machine" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding LastSeenText}" Margin="0,6,0,0" FontSize="16" FontWeight="SemiBold" />
+                    <TextBlock Text="Site" Margin="0,10,0,0" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
+                    <TextBlock Text="{Binding Site}" Margin="0,6,0,0" Foreground="{StaticResource SecondaryTextBrush}" FontSize="13" TextWrapping="Wrap" />
+                    <TextBlock Text="OU" Margin="0,10,0,0" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
+                    <TextBlock Text="{Binding OrganizationalUnit}" Margin="0,6,0,0" Foreground="{StaticResource SecondaryTextBrush}" FontSize="13" TextWrapping="Wrap" />
                     <TextBlock Text="Adresse IP" Margin="0,8,0,0" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
                     <TextBlock Text="{Binding IpAddress}" Margin="0,6,0,0" Foreground="{StaticResource SecondaryTextBrush}" FontSize="13" />
+                    <TextBlock Text="Statut" Margin="0,10,0,0" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
+                    <TextBlock Text="{Binding Status}" Margin="0,6,0,0" Foreground="{StaticResource SecondaryTextBrush}" FontSize="13" />
                 </StackPanel>
             </Border>
         </Grid>
@@ -101,12 +107,19 @@
                 BorderThickness="1"
                 CornerRadius="12"
                 Padding="16">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="Packages installes lus depuis WAPT" FontSize="16" FontWeight="SemiBold" />
-                <TextBlock Text="  releves pour cette machine dans le cache local"
-                           VerticalAlignment="Bottom"
+            <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Packages cd48 lus depuis WAPT" FontSize="16" FontWeight="SemiBold" />
+                    <TextBlock Text="  releves pour cette machine dans le cache local"
+                               VerticalAlignment="Bottom"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               FontSize="12" />
+                </StackPanel>
+                <TextBlock Margin="0,8,0,0"
                            Foreground="{StaticResource SecondaryTextBrush}"
-                           FontSize="12" />
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           Text="{Binding DirectoryDistinguishedName}" />
             </StackPanel>
         </Border>
 

@@ -98,7 +98,7 @@ public sealed class InventorySynchronizationServiceTests
                     [
                         new WaptPackageSnapshot
                         {
-                            Identifier = "tis-firefox-esr",
+                            Identifier = "cd48-firefox-esr",
                             DisplayName = "Firefox ESR",
                             InstalledVersion = "115.19.0-0",
                             LastReportedAtUtc = DateTimeOffset.Parse("2026-04-03T08:00:00Z")
@@ -115,7 +115,7 @@ public sealed class InventorySynchronizationServiceTests
                     [
                         new WaptPackageSnapshot
                         {
-                            Identifier = "tis-firefox-esr",
+                            Identifier = "cd48-firefox-esr",
                             DisplayName = "Mozilla Firefox ESR",
                             RepositoryVersion = "115.20.0-0",
                             InstalledVersion = "115.20.0-0",
@@ -165,13 +165,13 @@ public sealed class InventorySynchronizationServiceTests
                     [
                         new WaptPackageSnapshot
                         {
-                            Identifier = "pkg-valid",
+                            Identifier = "cd48-valid",
                             InstalledVersion = "1.2.3",
                             LastReportedAtUtc = DateTimeOffset.Parse("2026-04-03T08:50:00Z")
                         },
                         new WaptPackageSnapshot
                         {
-                            Identifier = "pkg-missing-version",
+                            Identifier = "cd48-missing-version",
                             InstalledVersion = "   ",
                             LastReportedAtUtc = DateTimeOffset.Parse("2026-04-03T08:40:00Z")
                         }
@@ -203,6 +203,60 @@ public sealed class InventorySynchronizationServiceTests
         Assert.Equal("Warning", syncHistory.Status);
         Assert.Equal(2, syncHistory.IgnoredElementsCount);
         Assert.True(syncHistory.AnomaliesCount >= 2);
+    }
+
+    [Fact]
+    public async Task SynchronizeAsync_FiltersNonCd48Packages_AndPersistsMachineDirectoryMetadata()
+    {
+        await using var testScope = await InventorySynchronizationTestScope.CreateAsync(new WaptInventorySnapshot
+        {
+            ContractVersion = WaptInventorySnapshot.CurrentContractVersion,
+            GeneratedAtUtc = DateTimeOffset.Parse("2026-04-03T10:00:00Z"),
+            Machines =
+            [
+                new WaptMachineSnapshot
+                {
+                    Hostname = "PC-OU-01",
+                    WaptHostId = "host-ou-01",
+                    Site = "Paris",
+                    OrganizationalUnit = "OU=Workstations,OU=Paris,DC=contoso,DC=local",
+                    DirectoryDistinguishedName = "CN=PC-OU-01,OU=Workstations,OU=Paris,DC=contoso,DC=local",
+                    Status = "CONNECTED",
+                    Packages =
+                    [
+                        new WaptPackageSnapshot
+                        {
+                            Identifier = "cd48-browser",
+                            InstalledVersion = "1.0.0",
+                            LastReportedAtUtc = DateTimeOffset.Parse("2026-04-03T09:30:00Z")
+                        },
+                        new WaptPackageSnapshot
+                        {
+                            Identifier = "legacy-browser",
+                            InstalledVersion = "9.9.9",
+                            LastReportedAtUtc = DateTimeOffset.Parse("2026-04-03T09:31:00Z")
+                        }
+                    ]
+                }
+            ]
+        });
+
+        var result = await testScope.Service.SynchronizeAsync();
+
+        Assert.Equal(InventorySynchronizationState.Success, result.State);
+        Assert.Equal(1, result.MachinesProcessedCount);
+        Assert.Equal(1, result.PackagesProcessedCount);
+
+        await using var dbContext = testScope.DbContextFactory.CreateDbContext();
+        var machine = await dbContext.Machines.Include(item => item.MachinePackages).SingleAsync();
+        var package = await dbContext.Packages.SingleAsync();
+
+        Assert.Equal("Paris", machine.Site);
+        Assert.Equal("OU=Workstations,OU=Paris,DC=contoso,DC=local", machine.OrganizationalUnit);
+        Assert.Equal("CN=PC-OU-01,OU=Workstations,OU=Paris,DC=contoso,DC=local", machine.DirectoryDistinguishedName);
+        Assert.Equal("CONNECTED", machine.Status);
+        Assert.Single(machine.MachinePackages);
+        Assert.Equal("cd48-browser", package.Identifier);
     }
 
     [Fact]
@@ -238,27 +292,32 @@ public sealed class InventorySynchronizationServiceTests
     }
 
     [Fact]
-    public async Task SynchronizeAsync_StoresFriendlyConfigurationMessage_WhenPythonScriptIsMissing()
+    public async Task SynchronizeAsync_RepairsStaleStoredBridgeScriptPath_WithPortableDefault()
     {
         await using var testScope = await InventorySynchronizationTestScope.CreateAsync(
             settings: new WaptApplicationSettings
             {
                 BridgeScriptPath = "missing\\wapt_inventory_bridge.py",
                 PythonExecutablePath = "python.exe",
-                WorkingDirectory = AppContext.BaseDirectory,
                 TimeoutSeconds = 5,
                 WaptServerUrl = "https://wapt.example.local/",
             });
+        var defaultBridgeScriptPath = WaptInstalledConfigurationResolver.ResolveDefaultBridgeScriptPath();
+
+        Assert.False(string.IsNullOrWhiteSpace(defaultBridgeScriptPath));
 
         var result = await testScope.Service.SynchronizeAsync();
 
-        Assert.Equal(InventorySynchronizationState.Failed, result.State);
-        Assert.Contains("script bridge est introuvable", result.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(InventorySynchronizationState.Success, result.State);
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(testScope.BridgeRunner.LastRequest);
+        Assert.Equal(defaultBridgeScriptPath, testScope.BridgeRunner.LastRequest!.Arguments[0]);
+        Assert.Equal(Path.GetDirectoryName(defaultBridgeScriptPath), testScope.BridgeRunner.LastRequest.WorkingDirectory);
 
         await using var dbContext = testScope.DbContextFactory.CreateDbContext();
         var syncHistory = await dbContext.SyncHistories.SingleAsync();
-        Assert.Equal("Error", syncHistory.Status);
-        Assert.Contains("script bridge est introuvable", syncHistory.ErrorMessage ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Success", syncHistory.Status);
+        Assert.True(string.IsNullOrWhiteSpace(syncHistory.ErrorMessage));
     }
 
     [Fact]
@@ -324,7 +383,7 @@ public sealed class InventorySynchronizationServiceTests
                     [
                         new WaptPackageSnapshot
                         {
-                            Identifier = "pkg-firefox",
+                            Identifier = "cd48-firefox",
                             InstalledVersion = "1.0.0",
                             LastReportedAtUtc = DateTimeOffset.Parse("2026-04-03T09:30:00Z")
                         }
@@ -489,7 +548,7 @@ public sealed class InventorySynchronizationServiceTests
                     [
                         new WaptPackageSnapshot
                         {
-                            Identifier = "pkg-sample-01",
+                            Identifier = "cd48-sample-01",
                             InstalledVersion = "1.0.0",
                             LastReportedAtUtc = DateTimeOffset.Parse("2026-04-10T09:55:00Z")
                         }
@@ -530,6 +589,9 @@ public sealed class InventorySynchronizationServiceTests
         Assert.Contains("--max-workers", testScope.BridgeRunner.LastRequest.Arguments);
         Assert.Contains("2", testScope.BridgeRunner.LastRequest.Arguments);
         Assert.Contains("--recent-first", testScope.BridgeRunner.LastRequest.Arguments);
+        Assert.Contains("--package-prefix", testScope.BridgeRunner.LastRequest.Arguments);
+        Assert.Contains("cd48", testScope.BridgeRunner.LastRequest.Arguments);
+        Assert.Contains("--skip-repository-catalog", testScope.BridgeRunner.LastRequest.Arguments);
 
         await using var dbContext = testScope.DbContextFactory.CreateDbContext();
         var machines = await dbContext.Machines.Include(item => item.MachinePackages).ToListAsync();
@@ -541,8 +603,69 @@ public sealed class InventorySynchronizationServiceTests
         Assert.Equal("host-sample-01", machine.WaptHostId);
         Assert.Single(machine.MachinePackages);
         Assert.Single(packages);
-        Assert.Equal("pkg-sample-01", packages[0].Identifier);
+        Assert.Equal("cd48-sample-01", packages[0].Identifier);
         Assert.Contains("Echantillon WAPT charge", syncHistory.ErrorMessage ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task SynchronizeMachinesOnlyAsync_ReplacesLocalCacheWithoutPersistingPackages()
+    {
+        var machinesOnlySnapshot = new WaptInventorySnapshot
+        {
+            ContractVersion = WaptInventorySnapshot.CurrentContractVersion,
+            GeneratedAtUtc = DateTimeOffset.Parse("2026-04-10T10:00:00Z"),
+            Machines =
+            [
+                new WaptMachineSnapshot
+                {
+                    Hostname = "PC-MACHINES-ONLY-01",
+                    WaptHostId = "host-machines-only-01",
+                    Site = "Lille",
+                    OrganizationalUnit = "OU=Workstations,OU=Lille,DC=contoso,DC=local",
+                    DirectoryDistinguishedName = "CN=PC-MACHINES-ONLY-01,OU=Workstations,OU=Lille,DC=contoso,DC=local",
+                    Status = "DISCONNECTED",
+                    Packages =
+                    [
+                        new WaptPackageSnapshot
+                        {
+                            Identifier = "cd48-should-be-ignored",
+                            InstalledVersion = "1.0.0",
+                            LastReportedAtUtc = DateTimeOffset.Parse("2026-04-10T09:55:00Z")
+                        }
+                    ]
+                }
+            ]
+        };
+
+        var bridgeRunner = new StubBridgeRunner(_ => BridgeExecutionResult<WaptInventorySnapshot>.Success(
+            machinesOnlySnapshot,
+            JsonSerializer.Serialize(machinesOnlySnapshot),
+            string.Empty,
+            0,
+            TimeSpan.FromMilliseconds(10)));
+
+        await using var testScope = await InventorySynchronizationTestScope.CreateAsync(bridgeRunner: bridgeRunner);
+        await testScope.SeedInventoryAsync();
+
+        var result = await testScope.Service.SynchronizeMachinesOnlyAsync();
+
+        Assert.Equal(InventorySynchronizationState.Success, result.State);
+        Assert.Equal(1, result.MachinesProcessedCount);
+        Assert.Equal(0, result.PackagesProcessedCount);
+        Assert.NotNull(testScope.BridgeRunner.LastRequest);
+        Assert.Contains("--machines-only", testScope.BridgeRunner.LastRequest!.Arguments);
+        Assert.Contains("--skip-repository-catalog", testScope.BridgeRunner.LastRequest.Arguments);
+
+        await using var dbContext = testScope.DbContextFactory.CreateDbContext();
+        var machines = await dbContext.Machines.Include(item => item.MachinePackages).ToListAsync();
+        var syncHistory = await dbContext.SyncHistories.SingleAsync();
+
+        var machine = Assert.Single(machines);
+        Assert.Equal("PC-MACHINES-ONLY-01", machine.Hostname);
+        Assert.Equal("Lille", machine.Site);
+        Assert.Empty(machine.MachinePackages);
+        Assert.Empty(await dbContext.Packages.ToListAsync());
+        Assert.Contains("Machines WAPT chargees", syncHistory.ErrorMessage ?? string.Empty, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -576,6 +699,9 @@ public sealed class InventorySynchronizationServiceTests
         Assert.Contains("--host-limit", testScope.BridgeRunner.LastRequest.Arguments);
         Assert.Contains("10", testScope.BridgeRunner.LastRequest.Arguments);
         Assert.Contains("--recent-first", testScope.BridgeRunner.LastRequest.Arguments);
+        Assert.Contains("--package-prefix", testScope.BridgeRunner.LastRequest.Arguments);
+        Assert.Contains("cd48", testScope.BridgeRunner.LastRequest.Arguments);
+        Assert.Contains("--skip-repository-catalog", testScope.BridgeRunner.LastRequest.Arguments);
     }
 
     private sealed class InventorySynchronizationTestScope : IAsyncDisposable
@@ -660,7 +786,7 @@ public sealed class InventorySynchronizationServiceTests
 
             var package = new Package
             {
-                Identifier = "pkg-existing",
+                Identifier = "cd48-existing",
                 DisplayName = "Existing package",
                 LastSeenAtUtc = DateTimeOffset.Parse("2026-04-02T12:00:00Z")
             };

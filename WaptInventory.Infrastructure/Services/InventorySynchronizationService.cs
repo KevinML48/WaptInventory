@@ -10,9 +10,14 @@ namespace WaptInventory.Infrastructure.Services;
 
 public sealed class InventorySynchronizationService : IInventorySynchronizationService
 {
+    private const string PackagePrefix = "cd48";
+    private const int StandardMaxWorkers = 4;
     private const int SampleHostLimit = 10;
     private const int SampleMaxWorkers = 2;
-    private const string SampleBridgeArguments = "--host-limit 10 --max-workers 2 --recent-first";
+    private const string StandardBridgeArguments = "--package-prefix cd48 --skip-repository-catalog --max-workers 4";
+    private const string MachinesOnlyBridgeArguments = "--machines-only --skip-repository-catalog";
+    private const string SampleBridgeArguments = "--host-limit 10 --max-workers 2 --recent-first --package-prefix cd48 --skip-repository-catalog";
+    private const string MachinesOnlySummaryPrefix = "Machines WAPT chargees";
     private const string SampleSummaryPrefix = "Echantillon WAPT charge";
     private const string RunningStatus = "Running";
     private const string SuccessStatus = "Success";
@@ -38,7 +43,14 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
         IProgress<InventorySynchronizationProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        return await SynchronizeAsync(SynchronizationMode.Complete, progress, cancellationToken);
+        return await SynchronizeAsync(SynchronizationMode.Standard, progress, cancellationToken);
+    }
+
+    public async Task<InventorySynchronizationResult> SynchronizeMachinesOnlyAsync(
+        IProgress<InventorySynchronizationProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        return await SynchronizeAsync(SynchronizationMode.MachinesOnly, progress, cancellationToken);
     }
 
     public async Task<InventorySynchronizationResult> SynchronizeSampleAsync(
@@ -54,9 +66,7 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
         CancellationToken cancellationToken)
     {
         var startedAtUtc = DateTimeOffset.UtcNow;
-        ReportProgress(progress, 5, synchronizationMode == SynchronizationMode.Sample
-            ? "Initialisation de l'echantillon WAPT..."
-            : "Initialisation de la lecture WAPT...");
+        ReportProgress(progress, 5, BuildInitializationProgressMessage(synchronizationMode));
         var syncHistoryId = await CreateSyncHistoryAsync(startedAtUtc, cancellationToken);
 
         try
@@ -65,17 +75,13 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
 
             try
             {
-                ReportProgress(progress, 10, synchronizationMode == SynchronizationMode.Sample
-                    ? "Chargement de la connexion pour l'echantillon WAPT..."
-                    : "Chargement de la connexion WAPT...");
+                ReportProgress(progress, 10, BuildConnectionProgressMessage(synchronizationMode));
                 runtimeSettings = await GetValidatedRuntimeSettingsAsync(synchronizationMode, cancellationToken);
             }
             catch (Exception exception)
             {
                 var configurationDiagnostic = WaptBridgeUserDiagnosticMessageBuilder.BuildConfigurationIssueMessage(exception);
-                var configurationMessage = synchronizationMode == SynchronizationMode.Sample
-                    ? $"Chargement de l'echantillon WAPT impossible. {configurationDiagnostic}"
-                    : $"Lecture WAPT impossible. {configurationDiagnostic}";
+                var configurationMessage = BuildConfigurationFailureMessage(synchronizationMode, configurationDiagnostic);
                 await CompleteSyncHistoryAsync(syncHistoryId, ErrorStatus, 0, 0, configurationDiagnostic, cancellationToken);
                 await LogFailureAsync(configurationMessage, syncHistoryId, exception.ToString(), string.Empty, string.Empty, null);
 
@@ -89,12 +95,10 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
                     0);
             }
 
-            ReportProgress(progress, 20, synchronizationMode == SynchronizationMode.Sample
-                ? "Chargement de l'echantillon WAPT via le bridge..."
-                : "Lecture du serveur WAPT via le bridge...");
+            ReportProgress(progress, 20, BuildBridgeProgressMessage(synchronizationMode));
             var bridgeResult = await _bridgeExecutionService.RunJsonAsync<WaptInventorySnapshot>(
                 runtimeSettings,
-                synchronizationMode == SynchronizationMode.Sample ? "le chargement de l'echantillon WAPT" : "la synchronisation WAPT",
+                BuildBridgeOperationLabel(synchronizationMode),
                 cancellationToken);
 
             if (!bridgeResult.IsSuccess || bridgeResult.Payload is null)
@@ -104,12 +108,8 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
                     ? CancelledStatus
                     : ErrorStatus;
                 var bridgeFailureMessage = bridgeResult.FailureKind == BridgeExecutionFailureKind.Cancelled
-                    ? (synchronizationMode == SynchronizationMode.Sample
-                        ? "Chargement de l'echantillon WAPT annule pendant l'execution du bridge."
-                        : "Lecture WAPT annulee pendant l'execution du bridge.")
-                    : (synchronizationMode == SynchronizationMode.Sample
-                        ? $"Chargement de l'echantillon WAPT impossible. {bridgeFailureDiagnostic}"
-                        : $"Lecture WAPT impossible. {bridgeFailureDiagnostic}");
+                    ? BuildBridgeCancellationMessage(synchronizationMode)
+                    : BuildBridgeExecutionFailureMessage(synchronizationMode, bridgeFailureDiagnostic);
 
                 await CompleteSyncHistoryAsync(syncHistoryId, historyStatus, 0, 0, bridgeFailureDiagnostic, cancellationToken);
 
@@ -147,9 +147,7 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
         }
         catch (OperationCanceledException)
         {
-            var cancelledMessage = synchronizationMode == SynchronizationMode.Sample
-                ? "Chargement de l'echantillon WAPT annule."
-                : "Lecture WAPT annulee.";
+            var cancelledMessage = BuildCancellationMessage(synchronizationMode);
             await CompleteSyncHistoryAsync(syncHistoryId, CancelledStatus, 0, 0, cancelledMessage, CancellationToken.None);
 
             return InventorySynchronizationResult.Create(
@@ -163,12 +161,8 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
         }
         catch (Exception exception)
         {
-            var failureDiagnostic = synchronizationMode == SynchronizationMode.Sample
-                ? "Le chargement de l'echantillon WAPT a rencontre une erreur interne. Consultez les logs de synchronisation si le probleme persiste."
-                : "La lecture WAPT a rencontre une erreur interne. Consultez les logs de synchronisation si le probleme persiste.";
-            var failureMessage = synchronizationMode == SynchronizationMode.Sample
-                ? $"Chargement de l'echantillon WAPT impossible. {failureDiagnostic}"
-                : $"Lecture WAPT impossible. {failureDiagnostic}";
+            var failureDiagnostic = BuildUnexpectedFailureDiagnostic(synchronizationMode);
+            var failureMessage = BuildConfigurationFailureMessage(synchronizationMode, failureDiagnostic);
             await CompleteSyncHistoryAsync(syncHistoryId, ErrorStatus, 0, 0, failureDiagnostic, CancellationToken.None);
             await LogFailureAsync(failureMessage, syncHistoryId, exception.ToString(), string.Empty, string.Empty, null);
 
@@ -192,19 +186,15 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
         IProgress<InventorySynchronizationProgress>? progress,
         CancellationToken cancellationToken)
     {
-        ReportProgress(progress, 35, synchronizationMode == SynchronizationMode.Sample
-            ? "Validation et normalisation de l'echantillon WAPT..."
-            : "Validation et normalisation des donnees lues depuis WAPT...");
-        var validationResult = ValidateAndNormalizeSnapshot(snapshot, startedAtUtc);
+        ReportProgress(progress, 35, BuildValidationProgressMessage(synchronizationMode));
+        var validationResult = ValidateAndNormalizeSnapshot(snapshot, startedAtUtc, synchronizationMode);
 
         foreach (var bridgeWarning in bridgeWarnings)
         {
             validationResult.AddAnomaly($"Bridge: {bridgeWarning}");
         }
 
-        ReportProgress(progress, 45, synchronizationMode == SynchronizationMode.Sample
-            ? "Mise a jour du cache local SQLite avec l'echantillon..."
-            : "Mise a jour du cache local SQLite...");
+        ReportProgress(progress, 45, BuildCacheUpdateProgressMessage(synchronizationMode));
 
         await using var dbContext = _dbContextFactory.CreateDbContext();
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
@@ -222,44 +212,51 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
             var machinesByWaptHostId = existingMachines
                 .Where(machine => !string.IsNullOrWhiteSpace(machine.WaptHostId))
                 .ToDictionary(machine => machine.WaptHostId!, StringComparer.OrdinalIgnoreCase);
+            var machinesByFullyQualifiedDomainName = existingMachines
+                .Where(machine => !string.IsNullOrWhiteSpace(machine.FullyQualifiedDomainName))
+                .ToDictionary(machine => machine.FullyQualifiedDomainName!, StringComparer.OrdinalIgnoreCase);
             var machinesByHostname = existingMachines
                 .ToDictionary(machine => machine.Hostname, StringComparer.OrdinalIgnoreCase);
             var packagesByIdentifier = existingPackages
                 .ToDictionary(package => package.Identifier, StringComparer.OrdinalIgnoreCase);
+            var packagesById = existingPackages.ToDictionary(package => package.Id);
 
             var processedMachineCount = 0;
             var retainedMachineIds = new HashSet<Guid>();
 
             foreach (var normalizedMachine in validationResult.Machines)
             {
-                var machine = ResolveMachine(dbContext, normalizedMachine, machinesByWaptHostId, machinesByHostname);
+                var machine = ResolveMachine(
+                    dbContext,
+                    normalizedMachine,
+                    machinesByWaptHostId,
+                    machinesByFullyQualifiedDomainName,
+                    machinesByHostname);
                 UpdateMachine(machine, normalizedMachine);
+                RegisterMachineIndexes(machine, machinesByWaptHostId, machinesByFullyQualifiedDomainName, machinesByHostname);
                 retainedMachineIds.Add(machine.Id);
 
                 var desiredPackages = new Dictionary<Guid, NormalizedPackageSnapshot>();
 
                 foreach (var normalizedPackage in normalizedMachine.Packages.Values)
                 {
-                    var package = ResolvePackage(dbContext, normalizedPackage, packagesByIdentifier);
+                    var package = ResolvePackage(dbContext, normalizedPackage, packagesByIdentifier, packagesById);
                     UpdatePackage(package, normalizedPackage);
 
                     desiredPackages[package.Id] = normalizedPackage;
                 }
 
-                ApplyMachinePackages(dbContext, machine, desiredPackages);
+                ApplyMachinePackages(dbContext, machine, desiredPackages, packagesById);
                 processedMachineCount++;
 
                 if (validationResult.ImportedMachineCount > 0)
                 {
                     var percentage = 45 + (int)Math.Round((double)processedMachineCount / validationResult.ImportedMachineCount * 45);
-                    ReportProgress(progress, percentage, $"Mise a jour du cache local des machines ({processedMachineCount}/{validationResult.ImportedMachineCount})...");
+                    ReportProgress(progress, percentage, BuildMachineProgressMessage(synchronizationMode, processedMachineCount, validationResult.ImportedMachineCount));
                 }
             }
 
-            if (synchronizationMode == SynchronizationMode.Sample)
-            {
-                PruneInventoryToSnapshot(dbContext, existingMachines, existingPackages, retainedMachineIds);
-            }
+            PruneInventoryToSnapshot(dbContext, existingMachines, existingPackages, retainedMachineIds);
 
             var completedAtUtc = DateTimeOffset.UtcNow;
             var finalState = validationResult.HasAnomalies
@@ -282,9 +279,7 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
             syncHistory.AnomaliesCount = validationResult.AnomalyCount;
             syncHistory.ErrorMessage = validationSummaryMessage;
 
-            ReportProgress(progress, 95, synchronizationMode == SynchronizationMode.Sample
-                ? "Finalisation du chargement de l'echantillon WAPT et du cache local..."
-                : "Finalisation de la lecture WAPT et du cache local...");
+            ReportProgress(progress, 95, BuildFinalizationProgressMessage(synchronizationMode));
             await dbContext.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             ReportProgress(progress, 100, finalMessage);
@@ -340,7 +335,15 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
         WaptApplicationSettings runtimeSettings,
         SynchronizationMode synchronizationMode)
     {
-        if (synchronizationMode != SynchronizationMode.Sample)
+        var additionalBridgeArguments = synchronizationMode switch
+        {
+            SynchronizationMode.Standard => StandardBridgeArguments,
+            SynchronizationMode.MachinesOnly => MachinesOnlyBridgeArguments,
+            SynchronizationMode.Sample => SampleBridgeArguments,
+            _ => null,
+        };
+
+        if (string.IsNullOrWhiteSpace(additionalBridgeArguments))
         {
             return runtimeSettings;
         }
@@ -361,7 +364,7 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
             ConnectionProfileName = runtimeSettings.ConnectionProfileName,
             UserName = runtimeSettings.UserName,
             ConnectionPassword = runtimeSettings.ConnectionPassword,
-            BridgeArguments = CombineBridgeArguments(runtimeSettings.BridgeArguments, SampleBridgeArguments),
+            BridgeArguments = CombineBridgeArguments(runtimeSettings.BridgeArguments, additionalBridgeArguments),
             WorkingDirectory = runtimeSettings.WorkingDirectory,
             TimeoutSeconds = runtimeSettings.TimeoutSeconds,
         };
@@ -406,7 +409,8 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
 
     private static SnapshotValidationResult ValidateAndNormalizeSnapshot(
         WaptInventorySnapshot snapshot,
-        DateTimeOffset startedAtUtc)
+        DateTimeOffset startedAtUtc,
+        SynchronizationMode synchronizationMode)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
@@ -427,7 +431,7 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
 
         foreach (var machine in snapshot.Machines)
         {
-            ValidateAndNormalizeMachine(machine, machinesByKey, validationResult);
+            ValidateAndNormalizeMachine(machine, machinesByKey, validationResult, synchronizationMode);
         }
 
         validationResult.Machines.AddRange(machinesByKey.Values);
@@ -468,7 +472,8 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
     private static void ValidateAndNormalizeMachine(
         WaptMachineSnapshot? machine,
         IDictionary<string, NormalizedMachineSnapshot> machinesByKey,
-        SnapshotValidationResult validationResult)
+        SnapshotValidationResult validationResult,
+        SynchronizationMode synchronizationMode)
     {
         if (machine is null)
         {
@@ -496,6 +501,10 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
                 WaptHostId = NormalizeText(machine.WaptHostId),
                 OperatingSystem = NormalizeText(machine.OperatingSystem),
                 IpAddress = NormalizeText(machine.IpAddress),
+                Site = NormalizeText(machine.Site),
+                OrganizationalUnit = NormalizeText(machine.OrganizationalUnit),
+                DirectoryDistinguishedName = NormalizeText(machine.DirectoryDistinguishedName),
+                Status = NormalizeText(machine.Status),
                 LastContactAtUtc = machine.LastContactAtUtc,
             };
 
@@ -511,6 +520,10 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
                 NormalizeText(machine.WaptHostId),
                 NormalizeText(machine.OperatingSystem),
                 NormalizeText(machine.IpAddress),
+                NormalizeText(machine.Site),
+                NormalizeText(machine.OrganizationalUnit),
+                NormalizeText(machine.DirectoryDistinguishedName),
+                NormalizeText(machine.Status),
                 machine.LastContactAtUtc);
         }
 
@@ -520,14 +533,20 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
             return;
         }
 
-        ValidateAndNormalizePackages(machine.Packages, normalizedMachine, validationResult);
+        ValidateAndNormalizePackages(machine.Packages, normalizedMachine, validationResult, synchronizationMode);
     }
 
     private static void ValidateAndNormalizePackages(
         IReadOnlyList<WaptPackageSnapshot> packages,
         NormalizedMachineSnapshot machine,
-        SnapshotValidationResult validationResult)
+        SnapshotValidationResult validationResult,
+        SynchronizationMode synchronizationMode)
     {
+        if (synchronizationMode == SynchronizationMode.MachinesOnly)
+        {
+            return;
+        }
+
         foreach (var package in packages)
         {
             if (package is null)
@@ -540,6 +559,12 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
             if (string.IsNullOrWhiteSpace(identifier))
             {
                 validationResult.IgnorePackage($"Machine '{machine.Hostname}': un package a ete ignore car son nom est vide.");
+                continue;
+            }
+
+            if (RequiresPackageFiltering(synchronizationMode)
+                && !identifier.StartsWith(PackagePrefix, StringComparison.OrdinalIgnoreCase))
+            {
                 continue;
             }
 
@@ -591,6 +616,10 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
         string? waptHostId,
         string? operatingSystem,
         string? ipAddress,
+        string? site,
+        string? organizationalUnit,
+        string? directoryDistinguishedName,
+        string? status,
         DateTimeOffset? lastContactAtUtc)
     {
         target.Hostname = string.IsNullOrWhiteSpace(target.Hostname) ? hostname : target.Hostname;
@@ -598,6 +627,10 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
         target.WaptHostId ??= waptHostId;
         target.OperatingSystem ??= operatingSystem;
         target.IpAddress ??= ipAddress;
+        target.Site ??= site;
+        target.OrganizationalUnit ??= organizationalUnit;
+        target.DirectoryDistinguishedName ??= directoryDistinguishedName;
+        target.Status ??= status;
         target.LastContactAtUtc = Max(target.LastContactAtUtc, lastContactAtUtc);
     }
 
@@ -694,6 +727,7 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
         AppDbContext dbContext,
         NormalizedMachineSnapshot normalizedMachine,
         IDictionary<string, Machine> machinesByWaptHostId,
+        IDictionary<string, Machine> machinesByFullyQualifiedDomainName,
         IDictionary<string, Machine> machinesByHostname)
     {
         Machine? machine = null;
@@ -702,6 +736,11 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
             && machinesByWaptHostId.TryGetValue(normalizedMachine.WaptHostId, out var machineByWaptHostId))
         {
             machine = machineByWaptHostId;
+        }
+        else if (!string.IsNullOrWhiteSpace(normalizedMachine.FullyQualifiedDomainName)
+            && machinesByFullyQualifiedDomainName.TryGetValue(normalizedMachine.FullyQualifiedDomainName, out var machineByFullyQualifiedDomainName))
+        {
+            machine = machineByFullyQualifiedDomainName;
         }
         else if (machinesByHostname.TryGetValue(normalizedMachine.Hostname, out var machineByHostname))
         {
@@ -729,10 +768,30 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
         return machine;
     }
 
+    private static void RegisterMachineIndexes(
+        Machine machine,
+        IDictionary<string, Machine> machinesByWaptHostId,
+        IDictionary<string, Machine> machinesByFullyQualifiedDomainName,
+        IDictionary<string, Machine> machinesByHostname)
+    {
+        machinesByHostname[machine.Hostname] = machine;
+
+        if (!string.IsNullOrWhiteSpace(machine.WaptHostId))
+        {
+            machinesByWaptHostId[machine.WaptHostId] = machine;
+        }
+
+        if (!string.IsNullOrWhiteSpace(machine.FullyQualifiedDomainName))
+        {
+            machinesByFullyQualifiedDomainName[machine.FullyQualifiedDomainName] = machine;
+        }
+    }
+
     private static Package ResolvePackage(
         AppDbContext dbContext,
         NormalizedPackageSnapshot normalizedPackage,
-        IDictionary<string, Package> packagesByIdentifier)
+        IDictionary<string, Package> packagesByIdentifier,
+        IDictionary<Guid, Package> packagesById)
     {
         if (packagesByIdentifier.TryGetValue(normalizedPackage.Identifier, out var package))
         {
@@ -746,6 +805,7 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
 
         dbContext.Packages.Add(package);
         packagesByIdentifier[package.Identifier] = package;
+        packagesById[package.Id] = package;
         return package;
     }
 
@@ -756,6 +816,10 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
         machine.WaptHostId = normalizedMachine.WaptHostId;
         machine.OperatingSystem = normalizedMachine.OperatingSystem;
         machine.IpAddress = normalizedMachine.IpAddress;
+        machine.Site = normalizedMachine.Site;
+        machine.OrganizationalUnit = normalizedMachine.OrganizationalUnit;
+        machine.DirectoryDistinguishedName = normalizedMachine.DirectoryDistinguishedName;
+        machine.Status = normalizedMachine.Status;
         machine.LastSeenAtUtc = Max(machine.LastSeenAtUtc, normalizedMachine.LastContactAtUtc);
     }
 
@@ -776,7 +840,8 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
     private static void ApplyMachinePackages(
         AppDbContext dbContext,
         Machine machine,
-        IReadOnlyDictionary<Guid, NormalizedPackageSnapshot> desiredPackages)
+        IReadOnlyDictionary<Guid, NormalizedPackageSnapshot> desiredPackages,
+        IReadOnlyDictionary<Guid, Package> packagesById)
     {
         var existingMachinePackages = machine.MachinePackages.ToDictionary(machinePackage => machinePackage.PackageId);
 
@@ -784,6 +849,11 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
         {
             dbContext.MachinePackages.Remove(existingMachinePackage);
             machine.MachinePackages.Remove(existingMachinePackage);
+
+            if (packagesById.TryGetValue(existingMachinePackage.PackageId, out var existingPackage))
+            {
+                existingPackage.MachinePackages.Remove(existingMachinePackage);
+            }
         }
 
         foreach (var desiredPackage in desiredPackages)
@@ -795,13 +865,21 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
                 continue;
             }
 
-            machine.MachinePackages.Add(new MachinePackage
+            var machinePackage = new MachinePackage
             {
                 Machine = machine,
                 PackageId = desiredPackage.Key,
                 InstalledVersion = desiredPackage.Value.InstalledVersion,
                 LastReportedAtUtc = desiredPackage.Value.LastReportedAtUtc,
-            });
+            };
+
+            if (packagesById.TryGetValue(desiredPackage.Key, out var package))
+            {
+                machinePackage.Package = package;
+                package.MachinePackages.Add(machinePackage);
+            }
+
+            machine.MachinePackages.Add(machinePackage);
         }
     }
 
@@ -995,6 +1073,16 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
         InventorySynchronizationState finalState,
         SnapshotValidationResult validationResult)
     {
+        if (synchronizationMode == SynchronizationMode.MachinesOnly)
+        {
+            if (finalState != InventorySynchronizationState.Warning)
+            {
+                return $"{MachinesOnlySummaryPrefix} : {validationResult.ImportedMachineCount} machine(s) lu(s).";
+            }
+
+            return $"{MachinesOnlySummaryPrefix} avec avertissements : {validationResult.ImportedMachineCount} machine(s) lu(s), {validationResult.IgnoredElementsCount} element(s) ignore(s), {validationResult.AnomalyCount} anomalie(s).";
+        }
+
         if (synchronizationMode == SynchronizationMode.Sample)
         {
             if (finalState != InventorySynchronizationState.Warning)
@@ -1005,7 +1093,7 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
             return $"{SampleSummaryPrefix} avec avertissements : {validationResult.ImportedMachineCount} machine(s), {validationResult.ImportedPackageCount} package(s) lu(s), {validationResult.IgnoredElementsCount} element(s) ignore(s), {validationResult.AnomalyCount} anomalie(s).";
         }
 
-        var summary = $"{validationResult.ImportedMachineCount} machine(s) lue(s) depuis WAPT, {validationResult.ImportedPackageCount} package(s) installe(s) lus, {validationResult.IgnoredElementsCount} element(s) ignore(s).";
+        var summary = $"{validationResult.ImportedMachineCount} machine(s) lue(s) depuis WAPT, {validationResult.ImportedPackageCount} package(s) cd48 installe(s) lus, {validationResult.IgnoredElementsCount} element(s) ignore(s).";
 
         if (finalState != InventorySynchronizationState.Warning)
         {
@@ -1021,7 +1109,7 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
         SnapshotValidationResult validationResult,
         string finalMessage)
     {
-        if (synchronizationMode == SynchronizationMode.Sample)
+        if (synchronizationMode is SynchronizationMode.Sample or SynchronizationMode.MachinesOnly)
         {
             return finalMessage;
         }
@@ -1034,6 +1122,160 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
         return WaptBridgeUserDiagnosticMessageBuilder.BuildWarningMessage(
             validationResult.IgnoredElementsCount,
             validationResult.AnomalyCount);
+    }
+
+    private static string BuildInitializationProgressMessage(SynchronizationMode synchronizationMode)
+    {
+        return synchronizationMode switch
+        {
+            SynchronizationMode.Standard => "Preparation de la synchronisation WAPT complete...",
+            SynchronizationMode.MachinesOnly => "Preparation de la synchronisation WAPT orientee machines...",
+            SynchronizationMode.Sample => "Preparation de la synchronisation WAPT en echantillon...",
+            _ => "Preparation de la synchronisation WAPT...",
+        };
+    }
+
+    private static string BuildConnectionProgressMessage(SynchronizationMode synchronizationMode)
+    {
+        return synchronizationMode switch
+        {
+            SynchronizationMode.Standard => "Validation de la configuration WAPT et du filtrage cd48...",
+            SynchronizationMode.MachinesOnly => "Validation de la configuration WAPT pour la lecture des machines...",
+            SynchronizationMode.Sample => "Validation de la configuration WAPT pour l'echantillon cd48...",
+            _ => "Validation de la configuration WAPT...",
+        };
+    }
+
+    private static string BuildBridgeProgressMessage(SynchronizationMode synchronizationMode)
+    {
+        return synchronizationMode switch
+        {
+            SynchronizationMode.Standard => "Lecture du parc WAPT complet et des packages cd48...",
+            SynchronizationMode.MachinesOnly => "Lecture du parc WAPT sans collecte des packages...",
+            SynchronizationMode.Sample => "Lecture de l'echantillon WAPT et des packages cd48...",
+            _ => "Lecture des donnees WAPT...",
+        };
+    }
+
+    private static string BuildConfigurationFailureMessage(SynchronizationMode synchronizationMode, string diagnostic)
+    {
+        var prefix = synchronizationMode switch
+        {
+            SynchronizationMode.Standard => "Synchronisation WAPT impossible.",
+            SynchronizationMode.MachinesOnly => "Synchronisation WAPT orientee machines impossible.",
+            SynchronizationMode.Sample => "Synchronisation WAPT en echantillon impossible.",
+            _ => "Synchronisation WAPT impossible.",
+        };
+
+        return $"{prefix} {diagnostic}";
+    }
+
+    private static string BuildBridgeOperationLabel(SynchronizationMode synchronizationMode)
+    {
+        return synchronizationMode switch
+        {
+            SynchronizationMode.Standard => "WAPT inventory synchronization",
+            SynchronizationMode.MachinesOnly => "WAPT inventory machines-only synchronization",
+            SynchronizationMode.Sample => "WAPT inventory sample synchronization",
+            _ => "WAPT inventory synchronization",
+        };
+    }
+
+    private static string BuildBridgeCancellationMessage(SynchronizationMode synchronizationMode)
+    {
+        return synchronizationMode switch
+        {
+            SynchronizationMode.Standard => "Synchronisation WAPT annulee avant la mise a jour du cache local.",
+            SynchronizationMode.MachinesOnly => "Synchronisation WAPT orientee machines annulee avant la mise a jour du cache local.",
+            SynchronizationMode.Sample => "Synchronisation WAPT en echantillon annulee avant la mise a jour du cache local.",
+            _ => "Synchronisation WAPT annulee.",
+        };
+    }
+
+    private static string BuildBridgeExecutionFailureMessage(SynchronizationMode synchronizationMode, string diagnostic)
+    {
+        var prefix = synchronizationMode switch
+        {
+            SynchronizationMode.Standard => "Lecture WAPT impossible.",
+            SynchronizationMode.MachinesOnly => "Lecture WAPT orientee machines impossible.",
+            SynchronizationMode.Sample => "Lecture WAPT en echantillon impossible.",
+            _ => "Lecture WAPT impossible.",
+        };
+
+        return $"{prefix} {diagnostic}";
+    }
+
+    private static string BuildCancellationMessage(SynchronizationMode synchronizationMode)
+    {
+        return synchronizationMode switch
+        {
+            SynchronizationMode.Standard => "Synchronisation WAPT annulee.",
+            SynchronizationMode.MachinesOnly => "Synchronisation WAPT orientee machines annulee.",
+            SynchronizationMode.Sample => "Synchronisation WAPT en echantillon annulee.",
+            _ => "Synchronisation WAPT annulee.",
+        };
+    }
+
+    private static string BuildUnexpectedFailureDiagnostic(SynchronizationMode synchronizationMode)
+    {
+        return synchronizationMode switch
+        {
+            SynchronizationMode.Standard => "Une erreur inattendue s'est produite pendant la synchronisation du parc WAPT.",
+            SynchronizationMode.MachinesOnly => "Une erreur inattendue s'est produite pendant la synchronisation WAPT orientee machines.",
+            SynchronizationMode.Sample => "Une erreur inattendue s'est produite pendant la synchronisation WAPT en echantillon.",
+            _ => "Une erreur inattendue s'est produite pendant la synchronisation WAPT.",
+        };
+    }
+
+    private static string BuildValidationProgressMessage(SynchronizationMode synchronizationMode)
+    {
+        return synchronizationMode switch
+        {
+            SynchronizationMode.Standard => "Validation du snapshot WAPT et filtrage des packages cd48...",
+            SynchronizationMode.MachinesOnly => "Validation du snapshot WAPT oriente machines...",
+            SynchronizationMode.Sample => "Validation du snapshot WAPT en echantillon...",
+            _ => "Validation du snapshot WAPT...",
+        };
+    }
+
+    private static string BuildCacheUpdateProgressMessage(SynchronizationMode synchronizationMode)
+    {
+        return synchronizationMode switch
+        {
+            SynchronizationMode.Standard => "Mise a jour du cache local avec toutes les machines et les packages cd48...",
+            SynchronizationMode.MachinesOnly => "Mise a jour du cache local avec toutes les machines...",
+            SynchronizationMode.Sample => "Mise a jour du cache local avec l'echantillon et les packages cd48...",
+            _ => "Mise a jour du cache local...",
+        };
+    }
+
+    private static string BuildMachineProgressMessage(SynchronizationMode synchronizationMode, int processedMachineCount, int totalMachineCount)
+    {
+        var label = synchronizationMode switch
+        {
+            SynchronizationMode.Standard => "machines WAPT",
+            SynchronizationMode.MachinesOnly => "machines WAPT",
+            SynchronizationMode.Sample => "machines WAPT de l'echantillon",
+            _ => "machines WAPT",
+        };
+
+        return $"Traitement des {label}: {processedMachineCount}/{totalMachineCount}.";
+    }
+
+    private static string BuildFinalizationProgressMessage(SynchronizationMode synchronizationMode)
+    {
+        return synchronizationMode switch
+        {
+            SynchronizationMode.Standard => "Finalisation de la synchronisation WAPT complete...",
+            SynchronizationMode.MachinesOnly => "Finalisation de la synchronisation WAPT orientee machines...",
+            SynchronizationMode.Sample => "Finalisation de la synchronisation WAPT en echantillon...",
+            _ => "Finalisation de la synchronisation WAPT...",
+        };
+    }
+
+    private static bool RequiresPackageFiltering(SynchronizationMode synchronizationMode)
+    {
+        return synchronizationMode is SynchronizationMode.Standard or SynchronizationMode.Sample;
     }
 
     private static DateTimeOffset? Max(DateTimeOffset? left, DateTimeOffset? right)
@@ -1171,7 +1413,8 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
 
     private enum SynchronizationMode
     {
-        Complete,
+        Standard,
+        MachinesOnly,
         Sample,
     }
 
@@ -1186,6 +1429,14 @@ public sealed class InventorySynchronizationService : IInventorySynchronizationS
         public string? OperatingSystem { get; set; }
 
         public string? IpAddress { get; set; }
+
+        public string? Site { get; set; }
+
+        public string? OrganizationalUnit { get; set; }
+
+        public string? DirectoryDistinguishedName { get; set; }
+
+        public string? Status { get; set; }
 
         public DateTimeOffset? LastContactAtUtc { get; set; }
 

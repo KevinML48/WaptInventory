@@ -6,6 +6,10 @@ public interface IInventorySynchronizationService
         IProgress<InventorySynchronizationProgress>? progress = null,
         CancellationToken cancellationToken = default);
 
+    Task<InventorySynchronizationResult> SynchronizeMachinesOnlyAsync(
+        IProgress<InventorySynchronizationProgress>? progress = null,
+        CancellationToken cancellationToken = default);
+
     Task<InventorySynchronizationResult> SynchronizeSampleAsync(
         IProgress<InventorySynchronizationProgress>? progress = null,
         CancellationToken cancellationToken = default);

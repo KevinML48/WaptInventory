@@ -395,7 +395,44 @@ public sealed class WaptInventoryBridgeScriptTests
         using var snapshot = JsonDocument.Parse(result.StandardOutput);
         var packages = GetMachinePackages(snapshot, "host-03");
         Assert.Single(packages.EnumerateArray());
-        Assert.Equal("pkg-host-03", packages[0].GetProperty("identifier").GetString());
+        Assert.Equal("cd48-host-03", packages[0].GetProperty("identifier").GetString());
+    }
+
+    [Fact]
+    public async Task CollectSnapshot_FiltersInstalledPackagesByPrefix_WhenPackagePrefixIsRequested()
+    {
+        var pythonExecutablePath = TryResolveWorkspacePythonExecutablePath();
+        if (pythonExecutablePath is null)
+        {
+            return;
+        }
+
+        var scriptPath = ResolveBridgeScriptPath();
+        using var tempDirectory = new TempDirectory();
+        var fakeRuntimeDirectory = CreateEncryptedLocalRuntime(tempDirectory, pythonExecutablePath);
+        var fakeConfigPath = CreateEncryptedLocalConfig(tempDirectory);
+
+        var result = await RunBridgeScriptAsync(
+            pythonExecutablePath,
+            scriptPath,
+            ["--package-prefix", "cd48", "--timeout", "1"],
+            new Dictionary<string, string>
+            {
+                ["WAPTINVENTORY_WAPT_AUTHENTICATION_MODE"] = "AutomaticFromLocalWapt",
+                ["WAPTINVENTORY_WAPT_RUNTIME_DIR"] = fakeRuntimeDirectory,
+                ["WAPTINVENTORY_WAPT_CONFIG_PATH"] = fakeConfigPath,
+                ["WAPTINVENTORY_WAPT_LOCAL_PRIVATE_KEY_SECRET"] = "local-secret",
+                ["WAPTINVENTORY_WAPT_USERNAME"] = "admin-wapt",
+                ["WAPT_PASSWORD"] = "admin-secret",
+                ["WAPTINVENTORY_FAKE_MIXED_PACKAGES"] = "1",
+            });
+
+        Assert.Equal(0, result.ExitCode);
+
+        using var snapshot = JsonDocument.Parse(result.StandardOutput);
+        var packages = GetMachinePackages(snapshot, "host-01");
+        Assert.Single(packages.EnumerateArray());
+        Assert.Equal("cd48-host-01", packages[0].GetProperty("identifier").GetString());
     }
 
     [Fact]
@@ -531,8 +568,44 @@ public sealed class WaptInventoryBridgeScriptTests
         using var snapshot = JsonDocument.Parse(result.StandardOutput);
         Assert.Equal(new[] { "host-03", "host-02" }, GetMachineHostIds(snapshot));
         Assert.DoesNotContain("host-01", GetMachineHostIds(snapshot));
-        Assert.Equal("pkg-host-03", GetMachinePackages(snapshot, "host-03")[0].GetProperty("identifier").GetString());
-        Assert.Equal("pkg-host-02", GetMachinePackages(snapshot, "host-02")[0].GetProperty("identifier").GetString());
+        Assert.Equal("cd48-host-03", GetMachinePackages(snapshot, "host-03")[0].GetProperty("identifier").GetString());
+        Assert.Equal("cd48-host-02", GetMachinePackages(snapshot, "host-02")[0].GetProperty("identifier").GetString());
+    }
+
+    [Fact]
+    public async Task CollectSnapshot_ReturnsMachinesWithoutPackages_WhenMachinesOnlyIsRequested()
+    {
+        var pythonExecutablePath = TryResolveWorkspacePythonExecutablePath();
+        if (pythonExecutablePath is null)
+        {
+            return;
+        }
+
+        var scriptPath = ResolveBridgeScriptPath();
+        using var tempDirectory = new TempDirectory();
+        var fakeRuntimeDirectory = CreateEncryptedLocalRuntime(tempDirectory, pythonExecutablePath);
+        var fakeConfigPath = CreateEncryptedLocalConfig(tempDirectory);
+
+        var result = await RunBridgeScriptAsync(
+            pythonExecutablePath,
+            scriptPath,
+            ["--machines-only", "--timeout", "1"],
+            new Dictionary<string, string>
+            {
+                ["WAPTINVENTORY_WAPT_AUTHENTICATION_MODE"] = "AutomaticFromLocalWapt",
+                ["WAPTINVENTORY_WAPT_RUNTIME_DIR"] = fakeRuntimeDirectory,
+                ["WAPTINVENTORY_WAPT_CONFIG_PATH"] = fakeConfigPath,
+                ["WAPTINVENTORY_WAPT_LOCAL_PRIVATE_KEY_SECRET"] = "local-secret",
+                ["WAPTINVENTORY_WAPT_USERNAME"] = "admin-wapt",
+                ["WAPT_PASSWORD"] = "admin-secret",
+            });
+
+        Assert.Equal(0, result.ExitCode);
+
+        using var snapshot = JsonDocument.Parse(result.StandardOutput);
+        Assert.Empty(GetMachinePackages(snapshot, "host-01").EnumerateArray());
+        Assert.Empty(GetMachinePackages(snapshot, "host-02").EnumerateArray());
+        Assert.Empty(GetMachinePackages(snapshot, "host-03").EnumerateArray());
     }
 
     private static string? TryResolveWorkspacePythonExecutablePath()
@@ -640,7 +713,13 @@ def build_hosts_payload():
 
 
 def build_packages_payload(host_id):
-    return [{"package": "pkg-" + host_id, "version": "1.0.0"}]
+    if os.getenv("WAPTINVENTORY_FAKE_MIXED_PACKAGES") == "1":
+        return [
+            {"package": "legacy-" + host_id, "version": "9.0.0"},
+            {"package": "cd48-" + host_id, "version": "1.0.0"},
+        ]
+
+    return [{"package": "cd48-" + host_id, "version": "1.0.0"}]
 
 
 def spawn_sleeping_child():

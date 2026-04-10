@@ -11,8 +11,9 @@ Dans Settings :
 
 - renseigner eventuellement `Nom du profil local` pour identifier cette connexion sur le poste
 - laisser `Chemin de l'executable bridge` vide si vous utilisez le bridge Python reel
-- renseigner `Chemin du script bridge Python` avec `WaptInventory.WaptBridge/scripts/wapt_inventory_bridge.py`
-- renseigner `Chemin du binaire Python` avec `python.exe` ou un chemin absolu valide
+- laisser de preference `Chemin du script bridge Python` vide si vous utilisez le script bridge fourni avec l'application; il est resolu automatiquement si le package est deploie proprement
+- renseigner `Chemin du script bridge Python` seulement si vous utilisez volontairement un script personnalise hors emplacement standard
+- renseigner `Chemin du binaire Python` avec `python.exe` ou un chemin absolu valide seulement si la resolution locale standard n'est pas suffisante
 - si un client WAPT est deja installe sur le poste, laisser de preference `URL du serveur WAPT`, `Certificat client`, `Cle privee associee` et `Certificat CA du serveur` se reprendre automatiquement depuis `wapt-get.ini`
 - sinon, renseigner `Certificat client` avec le fichier certificat (`.crt`/`.cer`) et `Cle privee associee` avec la cle (`.pem`/`.key`) correspondante; un fichier `.crt` seul ne suffit pas
 - laisser `Verification SSL` activee sauf environnement de test controle
@@ -23,6 +24,12 @@ Dans Settings :
 - reserver `Arguments avances` aux options rares, par exemple `--host-limit 200`
 
 Si `Chemin du script bridge Python` et `Chemin de l'executable bridge` sont tous les deux remplis, le script Python est utilise en priorite.
+
+Regle de portabilite :
+
+- ne recopiez pas d'un poste a l'autre un chemin technique auto-detecte juste parce qu'il fonctionne localement
+- laissez l'application re-resoudre automatiquement les chemins standards quand c'est possible
+- si un chemin sauvegarde ne correspond plus au poste ou au profil courant, l'application tente de l'ignorer puis de revenir sur une resolution portable
 
 Le bouton `Tester la configuration` lance le bridge avec les valeurs actuellement saisies du profil local sans ecrire quoi que ce soit en base SQLite.
 

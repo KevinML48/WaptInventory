@@ -123,6 +123,8 @@ Les donnees runtime sont volontairement hors du depot et hors du dossier applica
 
 Cette separation simplifie les mises a jour, evite d'embarquer des donnees utilisateur dans les livrables et facilite la preparation d'un paquet WAPT propre.
 
+Les chemins techniques lies au bridge et a l'installation WAPT locale sont resolus dynamiquement autant que possible. Un override explicite reste possible dans Settings, mais un chemin enregistre puis devenu invalide sur un autre poste ou un autre profil Windows est ignore au profit d'une resolution portable basee sur les emplacements standards Windows.
+
 ## Documentation utile
 
 - `docs/architecture.md` : vue d'ensemble de l'architecture actuelle

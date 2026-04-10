@@ -37,6 +37,65 @@ public sealed class InventoryDataService : IInventoryDataService
             .SingleOrDefaultAsync(cancellationToken);
     }
 
+    public async Task<InventoryDashboardSummary> GetDashboardSummaryAsync(CancellationToken cancellationToken = default)
+    {
+        await using var dbContext = _dbContextFactory.CreateDbContext();
+
+        var machineCountTask = dbContext.Machines.AsNoTracking().CountAsync(cancellationToken);
+        var packageCountTask = dbContext.Packages.AsNoTracking().CountAsync(cancellationToken);
+        var installationCountTask = dbContext.MachinePackages.AsNoTracking().CountAsync(cancellationToken);
+
+        await Task.WhenAll(machineCountTask, packageCountTask, installationCountTask);
+
+        return new InventoryDashboardSummary
+        {
+            MachineCount = await machineCountTask,
+            PackageCount = await packageCountTask,
+            InstallationCount = await installationCountTask,
+        };
+    }
+
+    public async Task<IReadOnlyList<MachineOverview>> GetMachineOverviewsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var dbContext = _dbContextFactory.CreateDbContext();
+
+        return await dbContext.Machines
+            .AsNoTracking()
+            .OrderBy(machine => machine.Hostname)
+            .Select(machine => new MachineOverview
+            {
+                MachineId = machine.Id,
+                Name = machine.Hostname,
+                FullyQualifiedDomainName = machine.FullyQualifiedDomainName,
+                Site = machine.Site,
+                OrganizationalUnit = machine.OrganizationalUnit,
+                DirectoryDistinguishedName = machine.DirectoryDistinguishedName,
+                Status = machine.Status,
+                LastContactAtUtc = machine.LastSeenAtUtc,
+                PackageCount = machine.MachinePackages.Count,
+            })
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<PackageOverview>> GetPackageOverviewsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var dbContext = _dbContextFactory.CreateDbContext();
+
+        return await dbContext.Packages
+            .AsNoTracking()
+            .OrderBy(package => package.Identifier)
+            .Select(package => new PackageOverview
+            {
+                PackageId = package.Id,
+                Name = string.IsNullOrWhiteSpace(package.DisplayName) ? package.Identifier : package.DisplayName,
+                Identifier = package.Identifier,
+                RepositoryVersion = package.RepositoryVersion,
+                MachineCount = package.MachinePackages.Count,
+                LastPresenceAtUtc = package.LastSeenAtUtc,
+            })
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<Machine>> GetMachinesAsync(CancellationToken cancellationToken = default)
     {
         await using var dbContext = _dbContextFactory.CreateDbContext();
@@ -253,6 +312,10 @@ public sealed class InventoryDataService : IInventoryDataService
             WaptHostId = source.WaptHostId,
             OperatingSystem = source.OperatingSystem,
             IpAddress = source.IpAddress,
+            Site = source.Site,
+            OrganizationalUnit = source.OrganizationalUnit,
+            DirectoryDistinguishedName = source.DirectoryDistinguishedName,
+            Status = source.Status,
             LastSeenAtUtc = source.LastSeenAtUtc,
         };
     }
@@ -277,6 +340,10 @@ public sealed class InventoryDataService : IInventoryDataService
         target.WaptHostId = source.WaptHostId;
         target.OperatingSystem = source.OperatingSystem;
         target.IpAddress = source.IpAddress;
+        target.Site = source.Site;
+        target.OrganizationalUnit = source.OrganizationalUnit;
+        target.DirectoryDistinguishedName = source.DirectoryDistinguishedName;
+        target.Status = source.Status;
         target.LastSeenAtUtc = source.LastSeenAtUtc;
     }
 

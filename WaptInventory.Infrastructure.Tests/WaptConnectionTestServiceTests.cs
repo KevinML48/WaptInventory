@@ -102,15 +102,30 @@ public sealed class WaptConnectionTestServiceTests
     }
 
     [Fact]
-    public async Task TestConnectionAsync_ReturnsClearMessage_WhenScriptIsMissing()
+    public async Task TestConnectionAsync_RepairsStaleStoredBridgeScriptPath_WithPortableDefault()
     {
         using var tempDirectory = new TempDirectory();
-        var service = new WaptConnectionTestService(new WaptBridgeExecutionService(new CapturingBridgeRunner(_ => throw new InvalidOperationException("Le bridge ne doit pas etre appele.")), new StubLocalWaptPrivateKeySecretProvider()));
+        var runner = new CapturingBridgeRunner(_ => BridgeExecutionResult<WaptInventorySnapshot>.Success(
+            new WaptInventorySnapshot
+            {
+                ContractVersion = WaptInventorySnapshot.CurrentContractVersion,
+                GeneratedAtUtc = DateTimeOffset.UtcNow,
+                Machines = [],
+            },
+            "{}",
+            string.Empty,
+            0,
+            TimeSpan.FromMilliseconds(15)));
+        var service = new WaptConnectionTestService(new WaptBridgeExecutionService(runner, new StubLocalWaptPrivateKeySecretProvider()));
         var validSettings = CreateValidSettings(tempDirectory);
+        var defaultBridgeScriptPath = WaptInstalledConfigurationResolver.ResolveDefaultBridgeScriptPath();
+
+        Assert.False(string.IsNullOrWhiteSpace(defaultBridgeScriptPath));
+
         var settings = new WaptApplicationSettings
         {
             AuthenticationMode = validSettings.AuthenticationMode,
-            BridgeScriptPath = Path.Combine(tempDirectory.Path, "missing-bridge.py"),
+            BridgeScriptPath = Path.Combine(tempDirectory.Path, "stale-profile-bridge.py"),
             PythonExecutablePath = validSettings.PythonExecutablePath,
             WaptServerUrl = validSettings.WaptServerUrl,
             UserName = validSettings.UserName,
@@ -121,8 +136,10 @@ public sealed class WaptConnectionTestServiceTests
 
         var result = await service.TestConnectionAsync(settings);
 
-        Assert.False(result.IsSuccess);
-        Assert.Contains("script bridge est introuvable", result.UserMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(runner.LastRequest);
+        Assert.Equal(defaultBridgeScriptPath, runner.LastRequest!.Arguments[0]);
+        Assert.Equal(Path.GetDirectoryName(defaultBridgeScriptPath), runner.LastRequest.WorkingDirectory);
     }
 
     [Fact]

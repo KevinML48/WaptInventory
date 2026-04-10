@@ -40,6 +40,72 @@ public sealed class InventoryDataServiceTests
         Assert.Equal("Success", syncHistories[1].Status);
     }
 
+    [Fact]
+    public async Task LightweightInventoryQueries_ReturnDashboardCounts_AndMachineOuPaths()
+    {
+        await using var testScope = await InventoryDataServiceTestScope.CreateAsync();
+
+        await using (var dbContext = testScope.DbContextFactory.CreateDbContext())
+        {
+            var package = new Package
+            {
+                Identifier = "cd48-browser",
+                DisplayName = "CD48 Browser",
+                RepositoryVersion = "1.0.0",
+                LastSeenAtUtc = DateTimeOffset.Parse("2026-04-03T09:00:00Z"),
+            };
+
+            var machineWithPackage = new Machine
+            {
+                Hostname = "PC-01",
+                FullyQualifiedDomainName = "pc-01.contoso.local",
+                Site = "Paris",
+                OrganizationalUnit = "OU=Workstations,OU=Paris,DC=contoso,DC=local",
+                DirectoryDistinguishedName = "CN=PC-01,OU=Workstations,OU=Paris,DC=contoso,DC=local",
+                Status = "CONNECTED",
+                LastSeenAtUtc = DateTimeOffset.Parse("2026-04-03T09:15:00Z"),
+            };
+
+            machineWithPackage.MachinePackages.Add(new MachinePackage
+            {
+                Machine = machineWithPackage,
+                Package = package,
+                InstalledVersion = "1.0.0",
+                LastReportedAtUtc = DateTimeOffset.Parse("2026-04-03T09:10:00Z"),
+            });
+
+            dbContext.Machines.Add(machineWithPackage);
+            dbContext.Machines.Add(new Machine
+            {
+                Hostname = "PC-02",
+                FullyQualifiedDomainName = "pc-02.contoso.local",
+                Site = "Lille",
+                Status = "DISCONNECTED",
+                LastSeenAtUtc = DateTimeOffset.Parse("2026-04-03T08:00:00Z"),
+            });
+
+            await dbContext.SaveChangesAsync();
+        }
+
+        var summary = await testScope.Service.GetDashboardSummaryAsync();
+        var machineOverviews = await testScope.Service.GetMachineOverviewsAsync();
+        var packageOverviews = await testScope.Service.GetPackageOverviewsAsync();
+
+        Assert.Equal(2, summary.MachineCount);
+        Assert.Equal(1, summary.PackageCount);
+        Assert.Equal(1, summary.InstallationCount);
+
+        var machineOverview = Assert.Single(machineOverviews, machine => machine.Name == "PC-01");
+        Assert.Equal("Paris", machineOverview.Site);
+        Assert.Equal("CONNECTED", machineOverview.Status);
+        Assert.Equal("Paris > Workstations", machineOverview.OrganizationalUnitDisplayPath);
+        Assert.Equal(1, machineOverview.PackageCount);
+
+        var packageOverview = Assert.Single(packageOverviews);
+        Assert.Equal("cd48-browser", packageOverview.Identifier);
+        Assert.Equal(1, packageOverview.MachineCount);
+    }
+
     private sealed class InventoryDataServiceTestScope : IAsyncDisposable
     {
         private readonly string _applicationDirectoryPath;

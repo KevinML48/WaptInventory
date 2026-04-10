@@ -8,6 +8,12 @@ public interface IInventoryDataService
 
     Task<string?> GetAppSettingValueAsync(string key, CancellationToken cancellationToken = default);
 
+    Task<InventoryDashboardSummary> GetDashboardSummaryAsync(CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<MachineOverview>> GetMachineOverviewsAsync(CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<PackageOverview>> GetPackageOverviewsAsync(CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<Machine>> GetMachinesAsync(CancellationToken cancellationToken = default);
 
     Task<Machine?> GetMachineAsync(Guid machineId, CancellationToken cancellationToken = default);

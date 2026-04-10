@@ -40,7 +40,7 @@ public partial class PackagesViewModel : ViewModelBase
 
     public string Title => "Packages";
 
-    public string Description => "Consultez les packages installes lus depuis le serveur WAPT connecte. La liste affiche le cache local issu de la derniere lecture WAPT.";
+    public string Description => "Consultez uniquement les packages cd48 conserves dans le cache local apres la derniere lecture WAPT.";
 
     public IReadOnlyList<string> PackageFilters { get; }
 
@@ -57,17 +57,17 @@ public partial class PackagesViewModel : ViewModelBase
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        var packages = await _inventoryDataService.GetPackagesAsync(cancellationToken);
+        var packages = await _inventoryDataService.GetPackageOverviewsAsync(cancellationToken);
 
         _allPackages = packages
             .Select(package => new PackageListItem
             {
-                PackageId = package.Id,
-                Name = ResolvePackageName(package.DisplayName, package.Identifier),
+                PackageId = package.PackageId,
+                Name = package.Name,
                 Identifier = package.Identifier,
                 RepositoryVersion = package.RepositoryVersion,
-                MachineCount = package.MachinePackages.Count,
-                LastPresenceAtUtc = package.LastSeenAtUtc,
+                MachineCount = package.MachineCount,
+                LastPresenceAtUtc = package.LastPresenceAtUtc,
             })
             .ToList();
 
@@ -148,7 +148,8 @@ public partial class PackagesViewModel : ViewModelBase
             return true;
         }
 
-        return package.Name.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
+        return package.Name.Contains(SearchText, StringComparison.OrdinalIgnoreCase)
+            || package.Identifier.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string ResolvePackageName(string? displayName, string identifier)

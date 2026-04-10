@@ -12,33 +12,62 @@
         WindowStartupLocation="CenterScreen">
     <Grid Background="{StaticResource ApplicationBackgroundBrush}">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="260" />
+            <ColumnDefinition Width="320" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
         <Border Grid.Column="0"
-                Background="{StaticResource NavigationBackgroundBrush}"
-                Padding="24">
+                Margin="18"
+                Padding="28"
+                Background="{StaticResource NavigationPanelBrush}"
+                CornerRadius="28">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="24" />
+                    <RowDefinition Height="18" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="20" />
                     <RowDefinition Height="*" />
+                    <RowDefinition Height="20" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <StackPanel>
+                    <TextBlock Text="Console WAPT"
+                               Foreground="#FFC9D8E4"
+                               FontSize="12"
+                               FontWeight="SemiBold" />
                     <TextBlock Text="WaptInventory"
                                Foreground="{StaticResource NavigationTextBrush}"
-                               FontSize="28"
+                               FontFamily="Bahnschrift"
+                               FontSize="30"
                                FontWeight="SemiBold" />
-                    <TextBlock Text="Console d'administration WAPT"
+                    <TextBlock Text="Pilotage du parc, cache local et diagnostics de synchronisation."
                                Margin="0,8,0,0"
-                               Foreground="#BFD3E5"
+                               Foreground="{StaticResource NavigationMutedTextBrush}"
                                FontSize="13" />
                 </StackPanel>
 
-                <ListBox Grid.Row="2"
+                <Border Grid.Row="2"
+                        Padding="18"
+                        Background="#14FFFFFF"
+                        BorderBrush="#23FFFFFF"
+                        BorderThickness="1"
+                        CornerRadius="18">
+                    <StackPanel>
+                        <TextBlock Text="Vue produit"
+                                   Foreground="#FFE7EFF7"
+                                   FontSize="12"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Margin="0,10,0,0"
+                                   Text="Dashboard pour agir, Machines et Paquets pour analyser, Activite pour diagnostiquer, Parametres pour connecter proprement WAPT."
+                                   Foreground="{StaticResource NavigationMutedTextBrush}"
+                                   FontSize="13"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <ListBox Grid.Row="4"
                          ItemsSource="{Binding NavigationItems}"
                          SelectedItem="{Binding SelectedNavigationItem, Mode=TwoWay}"
                          ItemContainerStyle="{StaticResource NavigationListBoxItemStyle}"
@@ -47,50 +76,95 @@
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding DisplayName}"
-                                       FontSize="15"
-                                       FontWeight="SemiBold" />
+                            <StackPanel>
+                                <TextBlock Text="{Binding SectionLabel}"
+                                           Foreground="#FFD7E3ED"
+                                           FontSize="11"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Margin="0,4,0,0"
+                                           Text="{Binding DisplayName}"
+                                           FontFamily="Bahnschrift"
+                                           FontSize="18"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Margin="0,6,0,0"
+                                           Text="{Binding Description}"
+                                           Foreground="{StaticResource NavigationMutedTextBrush}"
+                                           FontSize="12"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
 
-                <TextBlock Grid.Row="3"
-                           Text="Lecture WAPT et cache local d'affichage"
-                           Foreground="#BFD3E5"
-                           FontSize="12"
-                           TextWrapping="Wrap" />
+                <Border Grid.Row="6"
+                        Padding="18"
+                        Background="#12FFFFFF"
+                        BorderBrush="#20FFFFFF"
+                        BorderThickness="1"
+                        CornerRadius="18">
+                    <StackPanel>
+                        <TextBlock Text="Socle local"
+                                   Foreground="#FFE7EFF7"
+                                   FontSize="12"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Margin="0,8,0,0"
+                                   Text="SQLite local, logs du profil Windows courant et lecture WAPT filtree sur les paquets cd48."
+                                   Foreground="{StaticResource NavigationMutedTextBrush}"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
             </Grid>
         </Border>
 
-        <Grid Grid.Column="1" Margin="24">
+        <Grid Grid.Column="1" Margin="0,18,18,18">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="16" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <Border Background="{StaticResource SurfaceBrush}"
-                    BorderBrush="{StaticResource SurfaceBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="18"
-                    Padding="24"
-                    Margin="0,0,0,16">
-                <StackPanel>
-                    <TextBlock Text="{Binding ApplicationTitle}"
-                               FontSize="30"
-                               FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding SelectedNavigationItem.DisplayName}"
-                               Margin="0,6,0,0"
-                               Foreground="{StaticResource SecondaryTextBrush}"
-                               FontSize="14" />
-                </StackPanel>
+            <Border Style="{StaticResource CardBorderStyle}"
+                    Padding="26"
+                    Background="{StaticResource HeroPanelBrush}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="260" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel>
+                        <TextBlock Text="{Binding SelectedViewSectionLabel}"
+                                   Style="{StaticResource EyebrowTextStyle}" />
+                        <TextBlock Margin="0,8,0,0"
+                                   Text="{Binding SelectedViewTitle}"
+                                   Style="{StaticResource SectionTitleTextStyle}" />
+                        <TextBlock Margin="0,10,0,0"
+                                   Text="{Binding SelectedViewDescription}"
+                                   Style="{StaticResource MutedTextStyle}"
+                                   FontSize="14" />
+                    </StackPanel>
+
+                    <Border Grid.Column="1"
+                            Padding="18"
+                            Background="#AAFFFFFF"
+                            BorderBrush="#55E0D7CB"
+                            BorderThickness="1"
+                            CornerRadius="18">
+                        <StackPanel>
+                            <TextBlock Text="Parcours admin"
+                                       Style="{StaticResource EyebrowTextStyle}" />
+                            <TextBlock Margin="0,10,0,0"
+                                       Text="Le Dashboard concentre les actions de lecture, Activite expose l'historique et les diagnostics, les listes servent l'analyse detaillee."
+                                       Style="{StaticResource MutedTextStyle}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
             </Border>
 
-            <Border Grid.Row="1"
-                    Background="{StaticResource SurfaceBrush}"
-                    BorderBrush="{StaticResource SurfaceBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="18"
-                    Padding="24">
+            <Border Grid.Row="2"
+                    Style="{StaticResource CardBorderStyle}"
+                    Padding="26">
                 <ContentControl Content="{Binding CurrentViewModel}" />
             </Border>
         </Grid>

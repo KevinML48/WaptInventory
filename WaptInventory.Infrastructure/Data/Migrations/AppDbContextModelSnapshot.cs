@@ -46,6 +46,10 @@ public partial class AppDbContextModelSnapshot : ModelSnapshot
             b.Property<Guid>(machine => machine.Id)
                 .HasColumnType("TEXT");
 
+            b.Property<string>(machine => machine.DirectoryDistinguishedName)
+                .HasMaxLength(2048)
+                .HasColumnType("TEXT");
+
             b.Property<string>(machine => machine.FullyQualifiedDomainName)
                 .HasMaxLength(255)
                 .HasColumnType("TEXT");
@@ -62,8 +66,20 @@ public partial class AppDbContextModelSnapshot : ModelSnapshot
             b.Property<DateTimeOffset?>(machine => machine.LastSeenAtUtc)
                 .HasColumnType("TEXT");
 
+            b.Property<string>(machine => machine.OrganizationalUnit)
+                .HasMaxLength(1024)
+                .HasColumnType("TEXT");
+
             b.Property<string>(machine => machine.OperatingSystem)
                 .HasMaxLength(255)
+                .HasColumnType("TEXT");
+
+            b.Property<string>(machine => machine.Site)
+                .HasMaxLength(255)
+                .HasColumnType("TEXT");
+
+            b.Property<string>(machine => machine.Status)
+                .HasMaxLength(128)
                 .HasColumnType("TEXT");
 
             b.Property<string>(machine => machine.WaptHostId)
@@ -73,6 +89,12 @@ public partial class AppDbContextModelSnapshot : ModelSnapshot
             b.HasKey(machine => machine.Id);
 
             b.HasIndex(machine => machine.Hostname);
+
+            b.HasIndex(machine => machine.LastSeenAtUtc);
+
+            b.HasIndex(machine => machine.OrganizationalUnit);
+
+            b.HasIndex(machine => machine.Status);
 
             b.HasIndex(machine => machine.WaptHostId)
                 .IsUnique();

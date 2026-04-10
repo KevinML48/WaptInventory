@@ -12,6 +12,7 @@ namespace WaptInventory.Desktop.ViewModels;
 
 public partial class DashboardViewModel : ViewModelBase
 {
+    private const string MachinesOnlySummaryPrefix = "Machines WAPT chargees";
     private const string SampleSummaryPrefix = "Echantillon WAPT charge";
     private const string SuccessStatus = "Success";
     private const string WarningStatus = "Warning";
@@ -64,7 +65,7 @@ public partial class DashboardViewModel : ViewModelBase
 
     public string Title => "Dashboard";
 
-    public string Description => "Consultez les machines et paquets disponibles depuis WAPT. L'application affiche un cache local de consultation mis a jour apres chaque lecture.";
+    public string Description => "Consultez toutes les machines lues depuis WAPT et les packages cd48 conserves dans le cache local apres chaque synchronisation.";
 
     public IReadOnlyList<string> StatusFilters { get; }
 
@@ -83,27 +84,27 @@ public partial class DashboardViewModel : ViewModelBase
 
     public string SynchronizeButtonText => IsSynchronizationInProgress ? "Mise a jour WAPT..." : "Mettre a jour depuis WAPT";
 
+    public string SynchronizeMachinesOnlyButtonText => IsSynchronizationInProgress ? "Chargement machines..." : "Charger les machines seules";
+
     public string SynchronizeSampleButtonText => IsSynchronizationInProgress ? "Chargement echantillon..." : "Charger un echantillon WAPT";
 
     public bool IsProgressVisible => IsSynchronizationInProgress;
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        var machinesTask = _inventoryDataService.GetMachinesAsync(cancellationToken);
-        var packagesTask = _inventoryDataService.GetPackagesAsync(cancellationToken);
+        var summaryTask = _inventoryDataService.GetDashboardSummaryAsync(cancellationToken);
         var syncHistoriesTask = _inventoryDataService.GetSyncHistoriesAsync(cancellationToken);
 
-        await Task.WhenAll(machinesTask, packagesTask, syncHistoriesTask);
+        await Task.WhenAll(summaryTask, syncHistoriesTask);
 
-        var machines = await machinesTask;
-        var packages = await packagesTask;
+        var summary = await summaryTask;
         _allSyncHistories = (await syncHistoriesTask)
             .OrderByDescending(syncHistory => syncHistory.StartedAtUtc)
             .ToList();
 
-        MachineCount = machines.Count;
-        PackageCount = packages.Count;
-        InstallationCount = machines.Sum(machine => machine.MachinePackages.Count);
+        MachineCount = summary.MachineCount;
+        PackageCount = summary.PackageCount;
+        InstallationCount = summary.InstallationCount;
         LastSynchronizationText = _allSyncHistories
             .Select(syncHistory => syncHistory.CompletedAtUtc ?? syncHistory.StartedAtUtc)
             .FirstOrDefault() is var lastSynchronization && lastSynchronization != default
@@ -213,33 +214,49 @@ public partial class DashboardViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(CanSynchronize));
         OnPropertyChanged(nameof(SynchronizeButtonText));
+        OnPropertyChanged(nameof(SynchronizeMachinesOnlyButtonText));
         OnPropertyChanged(nameof(SynchronizeSampleButtonText));
         OnPropertyChanged(nameof(IsProgressVisible));
         SynchronizeCommand.NotifyCanExecuteChanged();
+        SynchronizeMachinesOnlyCommand.NotifyCanExecuteChanged();
         SynchronizeSampleCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand(CanExecute = nameof(CanSynchronize))]
     private async Task SynchronizeAsync()
     {
-        await RunSynchronizationAsync(sampleMode: false);
+        await RunSynchronizationAsync(SynchronizationRequestMode.Standard);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSynchronize))]
+    private async Task SynchronizeMachinesOnlyAsync()
+    {
+        await RunSynchronizationAsync(SynchronizationRequestMode.MachinesOnly);
     }
 
     [RelayCommand(CanExecute = nameof(CanSynchronize))]
     private async Task SynchronizeSampleAsync()
     {
-        await RunSynchronizationAsync(sampleMode: true);
+        await RunSynchronizationAsync(SynchronizationRequestMode.Sample);
     }
 
-    private async Task RunSynchronizationAsync(bool sampleMode)
+    private async Task RunSynchronizationAsync(SynchronizationRequestMode synchronizationMode)
     {
         IsSynchronizationInProgress = true;
-        SynchronizationStatusText = sampleMode
-            ? "Chargement d'un echantillon WAPT en cours..."
-            : "Mise a jour depuis WAPT en cours...";
-        SynchronizationProgressText = sampleMode
-            ? "Lecture d'un echantillon recent depuis WAPT..."
-            : "Lecture des donnees WAPT...";
+        SynchronizationStatusText = synchronizationMode switch
+        {
+            SynchronizationRequestMode.Standard => "Mise a jour WAPT en cours...",
+            SynchronizationRequestMode.MachinesOnly => "Chargement de toutes les machines WAPT en cours...",
+            SynchronizationRequestMode.Sample => "Chargement d'un echantillon WAPT en cours...",
+            _ => "Mise a jour WAPT en cours...",
+        };
+        SynchronizationProgressText = synchronizationMode switch
+        {
+            SynchronizationRequestMode.Standard => "Lecture des machines et des packages cd48 depuis WAPT...",
+            SynchronizationRequestMode.MachinesOnly => "Lecture de toutes les machines depuis WAPT...",
+            SynchronizationRequestMode.Sample => "Lecture d'un echantillon recent et des packages cd48 depuis WAPT...",
+            _ => "Lecture des donnees WAPT...",
+        };
         SynchronizationProgressPercentage = 0;
 
         try
@@ -250,23 +267,31 @@ public partial class DashboardViewModel : ViewModelBase
                 SynchronizationProgressText = currentProgress.Message;
             });
 
-            var synchronizationResult = sampleMode
-                ? await _inventorySynchronizationService.SynchronizeSampleAsync(progress)
-                : await _inventorySynchronizationService.SynchronizeAsync(progress);
+            var synchronizationResult = synchronizationMode switch
+            {
+                SynchronizationRequestMode.Standard => await _inventorySynchronizationService.SynchronizeAsync(progress),
+                SynchronizationRequestMode.MachinesOnly => await _inventorySynchronizationService.SynchronizeMachinesOnlyAsync(progress),
+                SynchronizationRequestMode.Sample => await _inventorySynchronizationService.SynchronizeSampleAsync(progress),
+                _ => await _inventorySynchronizationService.SynchronizeAsync(progress),
+            };
             await _inventoryViewRefreshService.RefreshAsync();
             await InitializeAsync();
             SynchronizationStatusText = BuildSynchronizationResultText(synchronizationResult);
         }
         catch (Exception exception)
         {
-            SynchronizationStatusText = sampleMode
-                ? "Impossible de charger l'echantillon WAPT."
-                : "Impossible de terminer la lecture WAPT.";
+            var failureMessage = synchronizationMode switch
+            {
+                SynchronizationRequestMode.Standard => "Impossible de terminer la lecture WAPT.",
+                SynchronizationRequestMode.MachinesOnly => "Impossible de charger les machines WAPT.",
+                SynchronizationRequestMode.Sample => "Impossible de charger l'echantillon WAPT.",
+                _ => "Impossible de terminer la lecture WAPT.",
+            };
+
+            SynchronizationStatusText = failureMessage;
             _applicationExceptionHandler.Handle(
                 exception,
-                sampleMode
-                    ? "Impossible de charger l'echantillon WAPT."
-                    : "Impossible de terminer la lecture WAPT.");
+                failureMessage);
         }
         finally
         {
@@ -339,9 +364,9 @@ public partial class DashboardViewModel : ViewModelBase
             .ToLocalTime()
             .ToString("dd/MM/yyyy HH:mm");
 
-        var isSampleSynchronization = IsSampleSynchronization(latestSyncHistory);
+        var displayMode = ResolveSynchronizationDisplayMode(latestSyncHistory);
 
-        if (isSampleSynchronization)
+        if (displayMode == SynchronizationDisplayMode.Sample)
         {
             return latestSyncHistory.Status.ToUpperInvariant() switch
             {
@@ -350,6 +375,18 @@ public partial class DashboardViewModel : ViewModelBase
                 "ERROR" => $"Dernier echantillon WAPT en echec le {completedAtText}.",
                 "CANCELLED" => $"Dernier echantillon WAPT annule le {completedAtText}.",
                 _ => $"Dernier statut d'echantillon WAPT : {latestSyncHistory.Status} le {completedAtText}.",
+            };
+        }
+
+        if (displayMode == SynchronizationDisplayMode.MachinesOnly)
+        {
+            return latestSyncHistory.Status.ToUpperInvariant() switch
+            {
+                "WARNING" => $"Derniere lecture machines WAPT chargee avec avertissements le {completedAtText}.",
+                "SUCCESS" => $"Derniere lecture machines WAPT chargee le {completedAtText}.",
+                "ERROR" => $"Derniere lecture machines WAPT en echec le {completedAtText}.",
+                "CANCELLED" => $"Derniere lecture machines WAPT annulee le {completedAtText}.",
+                _ => $"Dernier statut de lecture machines WAPT : {latestSyncHistory.Status} le {completedAtText}.",
             };
         }
 
@@ -383,28 +420,35 @@ public partial class DashboardViewModel : ViewModelBase
             return;
         }
 
-        LatestSynchronizationStateText = MapSynchronizationState(latestSyncHistory.Status, IsSampleSynchronization(latestSyncHistory));
-        LatestSynchronizationModeText = IsSampleSynchronization(latestSyncHistory)
-            ? "Echantillon WAPT (10 machines max)"
-            : "Parc complet";
+        var displayMode = ResolveSynchronizationDisplayMode(latestSyncHistory);
+
+        LatestSynchronizationStateText = MapSynchronizationState(latestSyncHistory.Status, displayMode);
+        LatestSynchronizationModeText = displayMode switch
+        {
+            SynchronizationDisplayMode.Sample => "Echantillon WAPT (10 machines max, packages cd48)",
+            SynchronizationDisplayMode.MachinesOnly => "Parc complet, machines seules",
+            _ => "Parc complet et packages cd48",
+        };
         LatestSynchronizationStartedText = latestSyncHistory.StartedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
         LatestSynchronizationCompletedText = latestSyncHistory.CompletedAtUtc?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "-";
         LatestSynchronizationMachinesText = latestSyncHistory.MachinesProcessedCount.ToString();
         LatestSynchronizationPackagesText = latestSyncHistory.PackagesProcessedCount.ToString();
         LatestSynchronizationIgnoredElementsText = latestSyncHistory.IgnoredElementsCount.ToString();
         LatestSynchronizationAnomaliesText = latestSyncHistory.AnomaliesCount.ToString();
-        LatestSynchronizationSummaryText = BuildLatestSynchronizationSummary(latestSyncHistory);
-        LatestTechnicalSummaryText = WaptBridgeUserDiagnosticMessageBuilder.BuildHistoryMessage(
-            latestSyncHistory.Status,
-            latestSyncHistory.ErrorMessage,
-            latestSyncHistory.IgnoredElementsCount,
-            latestSyncHistory.AnomaliesCount) ?? string.Empty;
+        LatestSynchronizationSummaryText = BuildLatestSynchronizationSummary(latestSyncHistory, displayMode);
+        LatestTechnicalSummaryText = latestSyncHistory.Status.Equals(SuccessStatus, StringComparison.OrdinalIgnoreCase)
+            ? string.Empty
+            : WaptBridgeUserDiagnosticMessageBuilder.BuildHistoryMessage(
+                latestSyncHistory.Status,
+                latestSyncHistory.ErrorMessage,
+                latestSyncHistory.IgnoredElementsCount,
+                latestSyncHistory.AnomaliesCount) ?? string.Empty;
         LatestDiagnosticCaptionText = BuildLatestDiagnosticCaption(latestSyncHistory.Status);
     }
 
-    private static string MapSynchronizationState(string status, bool isSampleSynchronization)
+    private static string MapSynchronizationState(string status, SynchronizationDisplayMode displayMode)
     {
-        if (isSampleSynchronization)
+        if (displayMode == SynchronizationDisplayMode.Sample)
         {
             return status.ToUpperInvariant() switch
             {
@@ -412,6 +456,18 @@ public partial class DashboardViewModel : ViewModelBase
                 "WARNING" => "Echantillon partiel",
                 "ERROR" => "Echantillon en echec",
                 "CANCELLED" => "Echantillon annule",
+                _ => status,
+            };
+        }
+
+        if (displayMode == SynchronizationDisplayMode.MachinesOnly)
+        {
+            return status.ToUpperInvariant() switch
+            {
+                "SUCCESS" => "Machines chargees",
+                "WARNING" => "Machines chargees partiellement",
+                "ERROR" => "Lecture machines en echec",
+                "CANCELLED" => "Lecture machines annulee",
                 _ => status,
             };
         }
@@ -426,17 +482,32 @@ public partial class DashboardViewModel : ViewModelBase
         };
     }
 
-    private static string BuildLatestSynchronizationSummary(SyncHistory syncHistory)
+    private static string BuildLatestSynchronizationSummary(SyncHistory syncHistory, SynchronizationDisplayMode displayMode)
     {
-        if (IsSampleSynchronization(syncHistory) && !string.IsNullOrWhiteSpace(syncHistory.ErrorMessage))
+        if (displayMode is SynchronizationDisplayMode.Sample or SynchronizationDisplayMode.MachinesOnly)
         {
-            return syncHistory.ErrorMessage;
+            if (!string.IsNullOrWhiteSpace(syncHistory.ErrorMessage))
+            {
+                return syncHistory.ErrorMessage;
+            }
+        }
+
+        if (displayMode == SynchronizationDisplayMode.MachinesOnly)
+        {
+            return syncHistory.Status.ToUpperInvariant() switch
+            {
+                "SUCCESS" => "Toutes les machines WAPT ont ete lues et le cache local a ete mis a jour sans packages.",
+                "WARNING" => "Toutes les machines WAPT ont ete lues, mais certaines lignes ont ete ignorees ou ajustees avant mise a jour du cache local.",
+                "ERROR" => "La lecture des machines WAPT n'a pas abouti. Le cache local n'a pas ete modifie.",
+                "CANCELLED" => "La lecture des machines WAPT a ete annulee avant la fin du traitement.",
+                _ => $"Dernier statut de lecture machines enregistre : {syncHistory.Status}.",
+            };
         }
 
         return syncHistory.Status.ToUpperInvariant() switch
         {
-            "SUCCESS" => "Les donnees du serveur WAPT ont ete lues avec succes et le cache local a ete mis a jour.",
-            "WARNING" => "Les donnees du serveur WAPT ont ete lues, mais certaines lignes ont ete ignorees ou ajustees avant mise a jour du cache local.",
+            "SUCCESS" => "Les donnees du serveur WAPT ont ete lues avec succes et le cache local a ete mis a jour avec toutes les machines et les packages cd48.",
+            "WARNING" => "Les donnees du serveur WAPT ont ete lues, mais certaines lignes ont ete ignorees ou ajustees avant mise a jour du cache local avec les packages cd48 valides.",
             "ERROR" => "La lecture du serveur WAPT n'a pas abouti. Le cache local n'a pas ete modifie.",
             "CANCELLED" => "La lecture du serveur WAPT a ete annulee avant la fin du traitement.",
             _ => $"Dernier statut de lecture enregistre : {syncHistory.Status}.",
@@ -459,9 +530,35 @@ public partial class DashboardViewModel : ViewModelBase
         return synchronizationResult.Message;
     }
 
-    private static bool IsSampleSynchronization(SyncHistory syncHistory)
+    private static SynchronizationDisplayMode ResolveSynchronizationDisplayMode(SyncHistory syncHistory)
     {
-        return !string.IsNullOrWhiteSpace(syncHistory.ErrorMessage)
-            && syncHistory.ErrorMessage.StartsWith(SampleSummaryPrefix, StringComparison.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(syncHistory.ErrorMessage))
+        {
+            if (syncHistory.ErrorMessage.StartsWith(SampleSummaryPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return SynchronizationDisplayMode.Sample;
+            }
+
+            if (syncHistory.ErrorMessage.StartsWith(MachinesOnlySummaryPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return SynchronizationDisplayMode.MachinesOnly;
+            }
+        }
+
+        return SynchronizationDisplayMode.Standard;
+    }
+
+    private enum SynchronizationRequestMode
+    {
+        Standard,
+        MachinesOnly,
+        Sample,
+    }
+
+    private enum SynchronizationDisplayMode
+    {
+        Standard,
+        MachinesOnly,
+        Sample,
     }
 }

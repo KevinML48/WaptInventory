@@ -31,7 +31,7 @@ except ImportError:
 
 CONTRACT_VERSION = "1.0"
 DEFAULT_TIMEOUT_SECONDS = 90.0
-DEFAULT_HOST_LIMIT = 10000
+DEFAULT_HOST_PAGE_SIZE = 500
 DEFAULT_MAX_WORKERS = 8
 MAX_NATIVE_WAPT_SERVER_REQUEST_WORKERS = 2
 HOST_COLUMNS = [
@@ -79,8 +79,11 @@ class BridgeConfig:
     dry_run: bool
     configuration_test: bool
     recent_first: bool
-    host_limit: int
+    host_limit: Optional[int]
     max_workers: int
+    package_prefix: Optional[str]
+    machines_only: bool
+    skip_repository_catalog: bool
     username: Optional[str]
     password_env_name: Optional[str]
     authentication_mode: Optional[str]
@@ -1163,7 +1166,12 @@ def iter_local_wapt_runtime_candidates(explicit_runtime_dir: Optional[str]) -> I
     if explicit_candidate:
         yield explicit_candidate
 
-    yield r"C:\wapt"
+    system_drive = coerce_text(os.getenv("SystemDrive"))
+    if system_drive:
+        normalized_system_drive = system_drive.rstrip("\\/")
+        yield normalized_system_drive + r"\wapt"
+    else:
+        yield r"C:\wapt"
 
     program_files_x86 = os.getenv("ProgramFiles(x86)")
     if program_files_x86:
@@ -1245,8 +1253,11 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         action="store_true",
         help="Request the most recently seen hosts first when the WAPT API supports host ordering.",
     )
-    parser.add_argument("--host-limit", type=int, default=DEFAULT_HOST_LIMIT, help="Maximum number of hosts requested from /api/v1/hosts.")
+    parser.add_argument("--host-limit", type=int, help="Maximum number of hosts requested from /api/v1/hosts. Omit this option to page through the full estate.")
     parser.add_argument("--max-workers", type=int, default=DEFAULT_MAX_WORKERS, help="Maximum parallel requests for installed packages.")
+    parser.add_argument("--package-prefix", help="Restrict installed packages to identifiers that start with this prefix.")
+    parser.add_argument("--machines-only", action="store_true", help="Collect machines only and skip installed package retrieval.")
+    parser.add_argument("--skip-repository-catalog", action="store_true", help="Skip /api/v3/packages enrichment for lower memory usage.")
     parser.add_argument("--username", help="Optional HTTP Basic authentication username.")
     parser.add_argument(
         "--password-env",
@@ -1307,6 +1318,9 @@ def build_config(args: argparse.Namespace) -> BridgeConfig:
         recent_first=bool(args.recent_first),
         host_limit=args.host_limit,
         max_workers=args.max_workers,
+        package_prefix=coerce_text(args.package_prefix),
+        machines_only=bool(args.machines_only),
+        skip_repository_catalog=bool(args.skip_repository_catalog),
         username=first_non_empty(
             args.username,
             env_first("WAPT_USERNAME", "WAPTINVENTORY_WAPT_USERNAME"),
@@ -1331,7 +1345,7 @@ def validate_config(config: BridgeConfig) -> None:
     if config.timeout_seconds <= 0:
         raise BridgeError(ExitCode.INVALID_CONFIGURATION, "The timeout must be greater than zero.")
 
-    if config.host_limit <= 0:
+    if config.host_limit is not None and config.host_limit <= 0:
         raise BridgeError(ExitCode.INVALID_CONFIGURATION, "The host limit must be greater than zero.")
 
     if config.max_workers <= 0:
@@ -1592,7 +1606,7 @@ def build_request_url(base_url: str, path: str, query: Optional[Dict[str, Any]] 
 def collect_snapshot(config: BridgeConfig) -> Dict[str, Any]:
     generated_at_utc = format_datetime_utc(datetime.now(timezone.utc))
     if config.dry_run:
-        return build_dry_run_snapshot(generated_at_utc)
+        return build_dry_run_snapshot(generated_at_utc, config.package_prefix, config.machines_only)
 
     client = build_api_client(config)
     try:
@@ -1601,8 +1615,18 @@ def collect_snapshot(config: BridgeConfig) -> Dict[str, Any]:
         if config.configuration_test:
             return normalize_snapshot(hosts_payload[:1], {}, {}, generated_at_utc)
 
-        repository_catalog = fetch_repository_catalog(client)
-        packages_by_host_id = fetch_installed_packages_for_hosts(client, hosts_payload, config.max_workers)
+        repository_catalog = {}
+        if not config.skip_repository_catalog and not config.machines_only:
+            repository_catalog = fetch_repository_catalog(client, config.package_prefix)
+
+        packages_by_host_id = {}
+        if not config.machines_only:
+            packages_by_host_id = fetch_installed_packages_for_hosts(
+                client,
+                hosts_payload,
+                config.max_workers,
+                config.package_prefix,
+            )
 
         return normalize_snapshot(hosts_payload, packages_by_host_id, repository_catalog, generated_at_utc)
     finally:
@@ -1612,12 +1636,22 @@ def collect_snapshot(config: BridgeConfig) -> Dict[str, Any]:
 
 
 def fetch_hosts_payload(client: Any, config: BridgeConfig) -> List[Any]:
+    if config.configuration_test:
+        return fetch_limited_hosts_payload(client, 1, recent_first=False)
+
+    if config.host_limit is not None:
+        return fetch_limited_hosts_payload(client, config.host_limit, config.recent_first)
+
+    return fetch_all_hosts_payload(client, config)
+
+
+def fetch_limited_hosts_payload(client: Any, host_limit: int, recent_first: bool) -> List[Any]:
     hosts_query = {
-        "limit": 1 if config.configuration_test else config.host_limit,
+        "limit": host_limit,
         "columns": ",".join(HOST_COLUMNS),
     }
 
-    if config.recent_first and not config.configuration_test:
+    if recent_first:
         for ordering_query in ({"sort": "-last_seen_on"}, {"orderby": "-last_seen_on"}):
             try:
                 hosts_payload = client.get_result("api/v1/hosts", query={**hosts_query, **ordering_query})
@@ -1633,7 +1667,53 @@ def fetch_hosts_payload(client: Any, config: BridgeConfig) -> List[Any]:
         )
 
     hosts_payload = client.get_result("api/v1/hosts", query=hosts_query)
-    return normalize_hosts_payload(hosts_payload, recent_first=config.recent_first)
+    return normalize_hosts_payload(hosts_payload, recent_first=recent_first)
+
+
+def fetch_all_hosts_payload(client: Any, config: BridgeConfig) -> List[Any]:
+    collected_hosts: List[Any] = []
+    seen_host_ids = set()
+    offset = 0
+
+    while True:
+        hosts_payload = client.get_result(
+            "api/v1/hosts",
+            query={
+                "limit": DEFAULT_HOST_PAGE_SIZE,
+                "offset": offset,
+                "columns": ",".join(HOST_COLUMNS),
+            },
+        )
+
+        normalized_hosts = normalize_hosts_payload(hosts_payload, recent_first=False)
+        if not normalized_hosts:
+            break
+
+        added_host_count = 0
+        for host in normalized_hosts:
+            if isinstance(host, dict):
+                host_id = coerce_text(host.get("uuid"))
+                if host_id:
+                    if host_id in seen_host_ids:
+                        continue
+                    seen_host_ids.add(host_id)
+
+            collected_hosts.append(host)
+            added_host_count += 1
+
+        if len(normalized_hosts) < DEFAULT_HOST_PAGE_SIZE:
+            break
+
+        if added_host_count == 0:
+            warn("Host paging stopped because the WAPT API returned a duplicate page while fetching the full estate.")
+            break
+
+        offset += len(normalized_hosts)
+
+    if config.recent_first:
+        return sort_hosts_by_recency(collected_hosts)
+
+    return collected_hosts
 
 
 def normalize_hosts_payload(hosts_payload: Any, recent_first: bool) -> List[Any]:
@@ -1665,7 +1745,7 @@ def resolve_host_recency_sort_key(host_payload: Any) -> str:
     return normalize_datetime(first_non_empty(host_payload.get("last_seen_on"), host_info.get("last_seen_on"))) or ""
 
 
-def fetch_repository_catalog(client: WaptApiClient) -> Dict[str, List[Dict[str, Any]]]:
+def fetch_repository_catalog(client: Any, package_prefix: Optional[str]) -> Dict[str, List[Dict[str, Any]]]:
     try:
         repository_payload = client.get_result("api/v3/packages")
     except BridgeError as exception:
@@ -1688,6 +1768,8 @@ def fetch_repository_catalog(client: WaptApiClient) -> Dict[str, List[Dict[str, 
         package_identifier = coerce_text(item.get("package"))
         if not package_identifier:
             continue
+        if not matches_package_prefix(package_identifier, package_prefix):
+            continue
 
         catalog.setdefault(package_identifier, []).append(item)
 
@@ -1695,9 +1777,10 @@ def fetch_repository_catalog(client: WaptApiClient) -> Dict[str, List[Dict[str, 
 
 
 def fetch_installed_packages_for_hosts(
-    client: WaptApiClient,
+    client: Any,
     hosts_payload: List[Any],
     max_workers: int,
+    package_prefix: Optional[str],
 ) -> Dict[str, List[Dict[str, Any]]]:
     packages_by_host_id: Dict[str, List[Dict[str, Any]]] = {}
     valid_host_ids = []
@@ -1715,25 +1798,27 @@ def fetch_installed_packages_for_hosts(
 
     worker_count = resolve_installed_packages_worker_count(client, max_workers, len(valid_host_ids))
     failure_count = 0
+    batch_size = max(worker_count * 8, worker_count)
 
     with ThreadPoolExecutor(max_workers=worker_count) as executor:
-        future_by_host_id = {
-            executor.submit(fetch_packages_for_host, client, host_id): host_id
-            for host_id in valid_host_ids
-        }
+        for host_id_batch in iter_batches(valid_host_ids, batch_size):
+            future_by_host_id = {
+                executor.submit(fetch_packages_for_host, client, host_id, package_prefix): host_id
+                for host_id in host_id_batch
+            }
 
-        for future in as_completed(future_by_host_id):
-            host_id = future_by_host_id[future]
-            try:
-                packages_by_host_id[host_id] = future.result()
-            except BridgeError as exception:
-                packages_by_host_id[host_id] = []
-                failure_count += 1
-                warn("Unable to retrieve installed packages for host %s: %s" % (host_id, exception.message))
-            except Exception as exception:
-                packages_by_host_id[host_id] = []
-                failure_count += 1
-                warn("Unexpected installed_packages retrieval error for host %s: %s" % (host_id, exception))
+            for future in as_completed(future_by_host_id):
+                host_id = future_by_host_id[future]
+                try:
+                    packages_by_host_id[host_id] = future.result()
+                except BridgeError as exception:
+                    packages_by_host_id[host_id] = []
+                    failure_count += 1
+                    warn("Unable to retrieve installed packages for host %s: %s" % (host_id, exception.message))
+                except Exception as exception:
+                    packages_by_host_id[host_id] = []
+                    failure_count += 1
+                    warn("Unexpected installed_packages retrieval error for host %s: %s" % (host_id, exception))
 
     if failure_count > 0:
         warn(
@@ -1760,7 +1845,7 @@ def resolve_installed_packages_worker_count(client: Any, max_workers: int, host_
     return max(1, worker_count)
 
 
-def fetch_packages_for_host(client: WaptApiClient, host_id: str) -> List[Dict[str, Any]]:
+def fetch_packages_for_host(client: Any, host_id: str, package_prefix: Optional[str]) -> List[Dict[str, Any]]:
     payload = client.get_result(
         "api/v1/host_data",
         query={
@@ -1775,6 +1860,10 @@ def fetch_packages_for_host(client: WaptApiClient, host_id: str) -> List[Dict[st
     result: List[Dict[str, Any]] = []
     for item in payload:
         if isinstance(item, dict):
+            package_identifier = first_non_empty(item.get("package"), item.get("identifier"))
+            if not matches_package_prefix(package_identifier, package_prefix):
+                continue
+
             result.append(item)
         else:
             warn("Ignoring malformed installed package entry for host %s." % host_id)
@@ -1886,10 +1975,17 @@ def normalize_machine(
             raw_host.get("computer_ad_site"),
             host_capabilities.get("site"),
         ),
-        "group": choose_single_group(raw_host.get("computer_ad_groups")),
-        "organizationalUnit": first_non_empty(
-            raw_host.get("computer_ad_ou"),
+        "organizationalUnit": coerce_text(raw_host.get("computer_ad_ou")),
+        "directoryDistinguishedName": first_non_empty(
             host_capabilities.get("dn"),
+            host_info.get("dn"),
+            raw_host.get("computer_ad_ou"),
+        ),
+        "status": first_non_empty(
+            raw_host.get("host_status"),
+            raw_host.get("status"),
+            host_info.get("status"),
+            host_capabilities.get("status"),
         ),
         "packages": packages,
     }
@@ -1981,7 +2077,26 @@ def select_repository_entry(
     return candidates[0]
 
 
-def build_dry_run_snapshot(generated_at_utc: str) -> Dict[str, Any]:
+def build_dry_run_snapshot(generated_at_utc: str, package_prefix: Optional[str], machines_only: bool) -> Dict[str, Any]:
+    sample_prefix = package_prefix or "cd48"
+    sample_packages = [] if machines_only else [
+        {
+            "identifier": "%s-firefox-esr" % sample_prefix,
+            "displayName": "Mozilla Firefox ESR",
+            "installedVersion": "115.19.0-0",
+            "repositoryVersion": "115.20.0-0",
+            "lastReportedAtUtc": generated_at_utc,
+            "description": "Navigateur Firefox ESR",
+        },
+        {
+            "identifier": "%s-7zip" % sample_prefix,
+            "displayName": "7-Zip",
+            "installedVersion": "24.08-1",
+            "repositoryVersion": "24.09-1",
+            "lastReportedAtUtc": generated_at_utc,
+        },
+    ]
+
     return {
         "contractVersion": CONTRACT_VERSION,
         "generatedAtUtc": generated_at_utc,
@@ -1992,33 +2107,37 @@ def build_dry_run_snapshot(generated_at_utc: str) -> Dict[str, Any]:
                 "fullyQualifiedDomainName": "pc-admin-01.contoso.local",
                 "lastContactAtUtc": generated_at_utc,
                 "site": "Paris",
-                "group": "Administratif",
                 "organizationalUnit": "OU=Workstations,OU=Paris,DC=contoso,DC=local",
-                "packages": [
-                    {
-                        "identifier": "tis-firefox-esr",
-                        "displayName": "Mozilla Firefox ESR",
-                        "installedVersion": "115.19.0-0",
-                        "repositoryVersion": "115.20.0-0",
-                        "lastReportedAtUtc": generated_at_utc,
-                        "description": "Navigateur Firefox ESR",
-                    },
-                    {
-                        "identifier": "tis-7zip",
-                        "displayName": "7-Zip",
-                        "installedVersion": "24.08-1",
-                        "repositoryVersion": "24.09-1",
-                        "lastReportedAtUtc": generated_at_utc,
-                    },
-                ],
+                "directoryDistinguishedName": "CN=PC-ADMIN-01,OU=Workstations,OU=Paris,DC=contoso,DC=local",
+                "status": "CONNECTED",
+                "packages": sample_packages,
             },
             {
                 "hostname": "PC-LAB-03",
+                "directoryDistinguishedName": "CN=PC-LAB-03,OU=Labs,OU=Paris,DC=contoso,DC=local",
+                "status": "DISCONNECTED",
                 "packages": [],
             },
         ],
     }
 
+
+
+def iter_batches(items: Sequence[str], batch_size: int) -> Iterable[Sequence[str]]:
+    for start_index in range(0, len(items), batch_size):
+        yield items[start_index : start_index + batch_size]
+
+
+def matches_package_prefix(identifier: Optional[str], package_prefix: Optional[str]) -> bool:
+    normalized_identifier = coerce_text(identifier)
+    if not normalized_identifier:
+        return False
+
+    normalized_prefix = coerce_text(package_prefix)
+    if not normalized_prefix:
+        return True
+
+    return normalized_identifier.lower().startswith(normalized_prefix.lower())
 
 def normalize_datetime(value: Any) -> Optional[str]:
     if value is None:

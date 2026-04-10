@@ -55,6 +55,10 @@ public partial class MachineDetailsViewModel : ViewModelBase
             FullyQualifiedDomainName = string.Empty;
             OperatingSystem = "Non renseigne";
             IpAddress = "Non renseignee";
+            Site = "Non renseigne";
+            OrganizationalUnit = "Non classe";
+            DirectoryDistinguishedName = "Non renseigne";
+            Status = "Non renseigne";
             LastSeenText = "Aucune lecture WAPT";
             _allMachinePackages = new List<MachinePackageItem>();
             ApplyFilters();
@@ -65,6 +69,12 @@ public partial class MachineDetailsViewModel : ViewModelBase
         FullyQualifiedDomainName = machine.FullyQualifiedDomainName ?? "Non renseigne";
         OperatingSystem = machine.OperatingSystem ?? "Non renseigne";
         IpAddress = machine.IpAddress ?? "Non renseignee";
+        Site = machine.Site ?? "Non renseigne";
+        OrganizationalUnit = string.IsNullOrWhiteSpace(machine.OrganizationalUnit)
+            ? OrganizationalUnitPathFormatter.BuildDisplayPath(null, machine.DirectoryDistinguishedName)
+            : OrganizationalUnitPathFormatter.BuildDisplayPath(machine.OrganizationalUnit, machine.DirectoryDistinguishedName);
+        DirectoryDistinguishedName = machine.DirectoryDistinguishedName ?? "Non renseigne";
+        Status = machine.Status ?? "Non renseigne";
         LastSeenText = machine.LastSeenAtUtc?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "Aucune lecture WAPT";
 
         _allMachinePackages = machine.MachinePackages
@@ -106,6 +116,18 @@ public partial class MachineDetailsViewModel : ViewModelBase
 
     [ObservableProperty]
     private string ipAddress = "Non renseignee";
+
+    [ObservableProperty]
+    private string site = "Non renseigne";
+
+    [ObservableProperty]
+    private string organizationalUnit = "Non classe";
+
+    [ObservableProperty]
+    private string directoryDistinguishedName = "Non renseigne";
+
+    [ObservableProperty]
+    private string status = "Non renseigne";
 
     [ObservableProperty]
     private string lastSeenText = "Inconnue";
@@ -177,7 +199,8 @@ public partial class MachineDetailsViewModel : ViewModelBase
             return true;
         }
 
-        return machinePackage.PackageName.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
+        return machinePackage.PackageName.Contains(SearchText, StringComparison.OrdinalIgnoreCase)
+            || machinePackage.Identifier.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string ResolvePackageName(string? displayName, string identifier)

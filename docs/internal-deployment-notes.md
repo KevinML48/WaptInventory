@@ -39,6 +39,16 @@ Les donnees et les logs restent locaux au poste, hors du repertoire d'installati
 - logs synchronisation : `%LOCALAPPDATA%\WaptInventory\Logs\inventory-sync.log`
 - logs bridge : `%LOCALAPPDATA%\WaptInventory\Logs\waptbridge.log`
 
+## Regle de portabilite des chemins
+
+Le profil local ne doit pas figer des chemins techniques auto-detectes propres a un poste donne.
+
+- les chemins de stockage local restent derives du profil Windows courant via `%LOCALAPPDATA%`
+- les chemins WAPT locaux standards sont recherches automatiquement depuis `%LOCALAPPDATA%`, `%ProgramFiles%`, `%ProgramFiles(x86)%` et `%SystemDrive%`
+- un chemin technique explicite reste autorise dans Settings si un poste l'exige reellement
+- un chemin enregistre mais devenu invalide sur un autre poste ou un autre profil est ignore puis remplace par une resolution automatique exploitable quand elle existe
+- les chemins auto-detectes valides ne doivent pas etre republies comme une configuration machine-specifique a diffuser vers un autre poste
+
 ## Recommandation pilote
 
 Pour le premier lot pilote, preparer un paquet WAPT qui installe le contenu du publish Desktop et le script bridge reel dans le meme repertoire applicatif. Le script de preparation `packaging\wapt-pilot\Prepare-WaptPilotPackage.ps1` assemble deja un dossier de staging avec cette structure.

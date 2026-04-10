@@ -367,7 +367,7 @@
                                            Foreground="{StaticResource SecondaryTextBrush}" />
                                 <TextBox Grid.Row="3"
                                          Grid.Column="1"
-                                         ToolTip="Exemple : python.exe ou C:\Python311\python.exe"
+                                         ToolTip="Exemple : python.exe ou %ProgramFiles%\Python311\python.exe"
                                          Text="{Binding PythonExecutablePath, UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBlock Grid.Row="4"
                                            Grid.Column="1"

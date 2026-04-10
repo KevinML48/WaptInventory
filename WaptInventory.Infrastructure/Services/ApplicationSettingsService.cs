@@ -112,13 +112,19 @@ public sealed class ApplicationSettingsService : IApplicationSettingsService
     private WaptApplicationSettings MergeWithFallback(IReadOnlyDictionary<string, string?> settings)
     {
         var authenticationMode = ParseAuthenticationMode(settings);
-        var bridgeExecutablePath = Coalesce(
-            GetSettingValue(settings, WaptApplicationSettingKeys.BridgeExecutablePath),
-            _startupFallbackSettings.BridgeExecutablePath);
-        var bridgeScriptPath = Coalesce(
+        var configuredBridgeExecutablePath = GetSettingValue(settings, WaptApplicationSettingKeys.BridgeExecutablePath);
+        var configuredBridgeScriptPath = Coalesce(
             GetSettingValue(settings, WaptApplicationSettingKeys.BridgeScriptPath),
-            GetSettingValue(settings, WaptApplicationSettingKeys.LegacyBridgePythonPath),
-            _startupFallbackSettings.BridgeScriptPath);
+            GetSettingValue(settings, WaptApplicationSettingKeys.LegacyBridgePythonPath));
+        var configuredWorkingDirectory = GetSettingValue(settings, WaptApplicationSettingKeys.WorkingDirectory);
+        var bridgeExecutablePath = Coalesce(
+            configuredBridgeExecutablePath,
+            _startupFallbackSettings.BridgeExecutablePath);
+        var bridgeScriptPath = !string.IsNullOrWhiteSpace(configuredBridgeScriptPath)
+            ? configuredBridgeScriptPath
+            : string.IsNullOrWhiteSpace(configuredBridgeExecutablePath)
+                ? _startupFallbackSettings.BridgeScriptPath
+                : null;
         var pythonExecutablePath = Coalesce(
             GetSettingValue(settings, WaptApplicationSettingKeys.PythonExecutablePath),
             _startupFallbackSettings.PythonExecutablePath,
@@ -154,9 +160,11 @@ public sealed class ApplicationSettingsService : IApplicationSettingsService
         var bridgeArguments = Coalesce(
             GetSettingValue(settings, WaptApplicationSettingKeys.BridgeArguments),
             _startupFallbackSettings.BridgeArguments);
-        var workingDirectory = Coalesce(
-            GetSettingValue(settings, WaptApplicationSettingKeys.WorkingDirectory),
-            _startupFallbackSettings.WorkingDirectory);
+        var workingDirectory = !string.IsNullOrWhiteSpace(configuredWorkingDirectory)
+            ? configuredWorkingDirectory
+            : string.IsNullOrWhiteSpace(configuredBridgeExecutablePath)
+                ? _startupFallbackSettings.WorkingDirectory
+                : null;
         var timeoutSeconds = ParseTimeout(settings, _startupFallbackSettings.TimeoutSeconds);
 
         if (!WaptAuthenticationModeResolver.IsExplicit(authenticationMode))

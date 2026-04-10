@@ -44,6 +44,12 @@
                         Command="{Binding SynchronizeCommand}"
                         IsEnabled="{Binding CanSynchronize}" />
                 <Button Margin="0,8,0,0"
+                    Content="{Binding SynchronizeMachinesOnlyButtonText}"
+                    Width="220"
+                    HorizontalAlignment="Right"
+                    Command="{Binding SynchronizeMachinesOnlyCommand}"
+                    IsEnabled="{Binding CanSynchronize}" />
+                <Button Margin="0,8,0,0"
                     Content="{Binding SynchronizeSampleButtonText}"
                     Width="220"
                     HorizontalAlignment="Right"
@@ -102,7 +108,7 @@
                     CornerRadius="12"
                     Padding="18">
                 <StackPanel>
-                    <TextBlock Text="Packages visibles depuis WAPT" Foreground="{StaticResource SecondaryTextBrush}" FontSize="13" />
+                    <TextBlock Text="Packages cd48 visibles" Foreground="{StaticResource SecondaryTextBrush}" FontSize="13" />
                     <TextBlock Text="{Binding PackageCount}" Margin="0,6,0,0" FontSize="28" FontWeight="SemiBold" />
                 </StackPanel>
             </Border>
@@ -114,7 +120,7 @@
                     CornerRadius="12"
                     Padding="18">
                 <StackPanel>
-                    <TextBlock Text="Packages installes lus" Foreground="{StaticResource SecondaryTextBrush}" FontSize="13" />
+                    <TextBlock Text="Installations cd48 lues" Foreground="{StaticResource SecondaryTextBrush}" FontSize="13" />
                     <TextBlock Text="{Binding InstallationCount}" Margin="0,6,0,0" FontSize="28" FontWeight="SemiBold" />
                 </StackPanel>
             </Border>
@@ -247,7 +253,7 @@
                                Text="{Binding LatestSynchronizationMachinesText}" />
 
                     <TextBlock Grid.Row="8"
-                               Text="Paquets installes lus"
+                               Text="Paquets cd48 lus"
                                Foreground="{StaticResource SecondaryTextBrush}"
                                FontSize="12" />
                     <TextBlock Grid.Row="8"
@@ -320,7 +326,7 @@
                 <DataGridTextColumn Header="Debut lecture" Width="150" Binding="{Binding StartedAtUtc, StringFormat={}{0:dd/MM/yyyy HH:mm}}" />
                 <DataGridTextColumn Header="Fin lecture" Width="150" Binding="{Binding CompletedAtUtc, StringFormat={}{0:dd/MM/yyyy HH:mm}, TargetNullValue=-}" />
                 <DataGridTextColumn Header="Machines lues" Width="100" Binding="{Binding MachinesProcessedCount}" />
-                <DataGridTextColumn Header="Paquets lus" Width="95" Binding="{Binding PackagesProcessedCount}" />
+                <DataGridTextColumn Header="Paquets cd48 lus" Width="110" Binding="{Binding PackagesProcessedCount}" />
                 <DataGridTextColumn Header="Ignores" Width="90" Binding="{Binding IgnoredElementsCount}" />
                 <DataGridTextColumn Header="Anomalies" Width="95" Binding="{Binding AnomaliesCount}" />
                 <DataGridTextColumn Header="Message" Width="*" Binding="{Binding ErrorMessage, TargetNullValue=-}" />

@@ -42,7 +42,7 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel>
-                    <TextBlock Text="Recherche par nom" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
+                    <TextBlock Text="Recherche" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
                     <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
                 </StackPanel>
 
@@ -65,12 +65,38 @@
         </Border>
 
         <DataGrid Grid.Row="4"
-                  ItemsSource="{Binding Machines}"
+                  ItemsSource="{Binding MachinesView}"
                   AutoGenerateColumns="False">
+            <DataGrid.GroupStyle>
+                <GroupStyle>
+                    <GroupStyle.HeaderTemplate>
+                        <DataTemplate>
+                            <Border Margin="0,8,0,4"
+                                    Padding="12,8"
+                                    Background="{StaticResource ApplicationBackgroundBrush}"
+                                    BorderBrush="{StaticResource SurfaceBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8">
+                                <DockPanel>
+                                    <TextBlock Text="{Binding Name}"
+                                               FontSize="14"
+                                               FontWeight="SemiBold" />
+                                    <TextBlock DockPanel.Dock="Right"
+                                               Foreground="{StaticResource SecondaryTextBrush}"
+                                               Text="{Binding ItemCount, StringFormat={}{0} machine(s)}" />
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </GroupStyle.HeaderTemplate>
+                </GroupStyle>
+            </DataGrid.GroupStyle>
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Nom" Width="*" Binding="{Binding Name}" />
+                <DataGridTextColumn Header="FQDN" Width="220" Binding="{Binding FullyQualifiedDomainName, TargetNullValue=-}" />
+                <DataGridTextColumn Header="Site" Width="110" Binding="{Binding Site}" />
+                <DataGridTextColumn Header="Statut" Width="110" Binding="{Binding Status}" />
                 <DataGridTextColumn Header="Dernier contact" Width="160" Binding="{Binding LastContactAtUtc, StringFormat={}{0:dd/MM/yyyy HH:mm}, TargetNullValue=-}" />
-                <DataGridTextColumn Header="Packages" Width="90" Binding="{Binding PackageCount}" />
+                <DataGridTextColumn Header="Packages cd48" Width="110" Binding="{Binding PackageCount}" />
                 <DataGridTemplateColumn Header="" Width="96">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
