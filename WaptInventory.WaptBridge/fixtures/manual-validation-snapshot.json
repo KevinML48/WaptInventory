@@ -1,0 +1,109 @@
+{
+  "contractVersion": "1.0",
+  "generatedAtUtc": "2026-04-03T09:45:00Z",
+  "machines": [
+    {
+      "waptHostId": "2f8f2e88-0f8a-4df5-9b24-5b9a8c5b7f31",
+      "hostname": "PC-ADMIN-01",
+      "fullyQualifiedDomainName": "pc-admin-01.contoso.local",
+      "operatingSystem": "Windows 11 Pro 23H2",
+      "ipAddress": "10.20.1.15",
+      "lastContactAtUtc": "2026-04-03T09:42:11Z",
+      "site": "Paris",
+      "group": "Administratif",
+      "organizationalUnit": "OU=Workstations,OU=Paris,DC=contoso,DC=local",
+      "packages": [
+        {
+          "identifier": "tis-firefox-esr",
+          "displayName": "Mozilla Firefox ESR",
+          "installedVersion": "115.19.0-0",
+          "repositoryVersion": "115.20.0-0",
+          "lastReportedAtUtc": "2026-04-03T09:40:00Z",
+          "description": "Navigateur Firefox ESR"
+        },
+        {
+          "identifier": "tis-7zip",
+          "displayName": "7-Zip",
+          "installedVersion": "24.08-1",
+          "repositoryVersion": "24.09-1",
+          "lastReportedAtUtc": "2026-04-03T09:39:10Z",
+          "description": "Archivage et compression"
+        },
+        {
+          "identifier": "corp-vpn-client",
+          "displayName": "Contoso VPN Client",
+          "installedVersion": "5.0.3",
+          "repositoryVersion": "5.1.0",
+          "lastReportedAtUtc": "2026-04-03T09:35:42Z",
+          "description": "Client VPN interne"
+        }
+      ]
+    },
+    {
+      "waptHostId": "86b4db56-f52e-4f27-b4ea-2d4d4d86f987",
+      "hostname": "PC-LAB-03",
+      "fullyQualifiedDomainName": "pc-lab-03.contoso.local",
+      "operatingSystem": "Windows 10 Enterprise 22H2",
+      "ipAddress": "10.20.3.44",
+      "lastContactAtUtc": "2026-04-03T09:28:55Z",
+      "site": "Lyon",
+      "group": "Laboratoire",
+      "organizationalUnit": "OU=Labs,OU=Lyon,DC=contoso,DC=local",
+      "packages": [
+        {
+          "identifier": "tis-firefox-esr",
+          "displayName": "Mozilla Firefox ESR",
+          "installedVersion": "115.18.0-0",
+          "repositoryVersion": "115.20.0-0",
+          "lastReportedAtUtc": "2026-04-03T09:26:10Z",
+          "description": "Navigateur Firefox ESR"
+        },
+        {
+          "identifier": "tis-vlc",
+          "displayName": "VLC media player",
+          "installedVersion": "3.0.20-1",
+          "repositoryVersion": "3.0.21-0",
+          "lastReportedAtUtc": "2026-04-03T09:24:33Z",
+          "description": "Lecteur multimedia VLC"
+        }
+      ]
+    },
+    {
+      "waptHostId": "6d3b73d2-b460-4a39-9c60-7d5d44c96f92",
+      "hostname": "LAPTOP-HR-07",
+      "fullyQualifiedDomainName": "laptop-hr-07.contoso.local",
+      "operatingSystem": "Windows 11 Pro 23H2",
+      "ipAddress": "10.20.8.27",
+      "lastContactAtUtc": "2026-04-03T09:31:07Z",
+      "site": "Paris",
+      "group": "Ressources Humaines",
+      "organizationalUnit": "OU=Nomades,OU=Paris,DC=contoso,DC=local",
+      "packages": [
+        {
+          "identifier": "tis-7zip",
+          "displayName": "7-Zip",
+          "installedVersion": "24.09-1",
+          "repositoryVersion": "24.09-1",
+          "lastReportedAtUtc": "2026-04-03T09:29:18Z",
+          "description": "Archivage et compression"
+        },
+        {
+          "identifier": "corp-vpn-client",
+          "displayName": "Contoso VPN Client",
+          "installedVersion": "5.0.3",
+          "repositoryVersion": "5.1.0",
+          "lastReportedAtUtc": "2026-04-03T09:28:50Z",
+          "description": "Client VPN interne"
+        },
+        {
+          "identifier": "microsoft-teams-enterprise",
+          "displayName": "Microsoft Teams Enterprise",
+          "installedVersion": "24215.1007.3082.1590",
+          "repositoryVersion": "24228.3000.1234.1000",
+          "lastReportedAtUtc": "2026-04-03T09:27:12Z",
+          "description": "Client Teams pour collaboration interne"
+        }
+      ]
+    }
+  ]
+}
