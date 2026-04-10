@@ -1,0 +1,330 @@
+<UserControl x:Class="WaptInventory.Desktop.Views.DashboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d"
+             d:DesignHeight="720"
+             d:DesignWidth="980">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="16" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="16" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="16" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="16" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="280" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel>
+                <TextBlock Text="{Binding Title}"
+                           FontSize="28"
+                           FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Description}"
+                           Margin="0,8,0,0"
+                           Foreground="{StaticResource SecondaryTextBrush}"
+                           FontSize="14"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1"
+                        HorizontalAlignment="Right">
+                <Button Content="{Binding SynchronizeButtonText}"
+                    Width="220"
+                        HorizontalAlignment="Right"
+                        Command="{Binding SynchronizeCommand}"
+                        IsEnabled="{Binding CanSynchronize}" />
+                <Button Margin="0,8,0,0"
+                    Content="{Binding SynchronizeSampleButtonText}"
+                    Width="220"
+                    HorizontalAlignment="Right"
+                    Command="{Binding SynchronizeSampleCommand}"
+                    IsEnabled="{Binding CanSynchronize}" />
+                <ProgressBar Margin="0,10,0,0"
+                         Width="220"
+                         Height="10"
+                         Minimum="0"
+                         Maximum="100"
+                         Value="{Binding SynchronizationProgressPercentage}"
+                         Visibility="{Binding IsProgressVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                <TextBlock Margin="0,10,0,0"
+                           Foreground="{StaticResource SecondaryTextBrush}"
+                           FontSize="12"
+                           TextAlignment="Right"
+                           TextWrapping="Wrap"
+                       Text="{Binding SynchronizationStatusText}" />
+                <TextBlock Margin="0,6,0,0"
+                       Foreground="{StaticResource SecondaryTextBrush}"
+                       FontSize="12"
+                       TextAlignment="Right"
+                       TextWrapping="Wrap"
+                       Visibility="{Binding IsProgressVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
+                       Text="{Binding SynchronizationProgressText}" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0"
+                    Background="{StaticResource ApplicationBackgroundBrush}"
+                    BorderBrush="{StaticResource SurfaceBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="18">
+                <StackPanel>
+                    <TextBlock Text="Machines visibles depuis WAPT" Foreground="{StaticResource SecondaryTextBrush}" FontSize="13" />
+                    <TextBlock Text="{Binding MachineCount}" Margin="0,6,0,0" FontSize="28" FontWeight="SemiBold" />
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="2"
+                    Background="{StaticResource ApplicationBackgroundBrush}"
+                    BorderBrush="{StaticResource SurfaceBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="18">
+                <StackPanel>
+                    <TextBlock Text="Packages visibles depuis WAPT" Foreground="{StaticResource SecondaryTextBrush}" FontSize="13" />
+                    <TextBlock Text="{Binding PackageCount}" Margin="0,6,0,0" FontSize="28" FontWeight="SemiBold" />
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="4"
+                    Background="{StaticResource ApplicationBackgroundBrush}"
+                    BorderBrush="{StaticResource SurfaceBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="18">
+                <StackPanel>
+                    <TextBlock Text="Packages installes lus" Foreground="{StaticResource SecondaryTextBrush}" FontSize="13" />
+                    <TextBlock Text="{Binding InstallationCount}" Margin="0,6,0,0" FontSize="28" FontWeight="SemiBold" />
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="6"
+                    Background="{StaticResource ApplicationBackgroundBrush}"
+                    BorderBrush="{StaticResource SurfaceBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="18">
+                <StackPanel>
+                    <TextBlock Text="Derniere lecture depuis WAPT" Foreground="{StaticResource SecondaryTextBrush}" FontSize="13" />
+                    <TextBlock Text="{Binding LastSynchronizationText}" Margin="0,6,0,0" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding LastSuccessfulSyncText}" Margin="0,8,0,0" Foreground="{StaticResource SecondaryTextBrush}" FontSize="12" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="4"
+                Background="{StaticResource ApplicationBackgroundBrush}"
+                BorderBrush="{StaticResource SurfaceBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="12"
+                Padding="18">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="24" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel>
+                    <TextBlock Text="Dernier resultat de lecture WAPT"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               FontSize="13" />
+                    <TextBlock Margin="0,8,0,0"
+                               FontSize="22"
+                               FontWeight="SemiBold"
+                               Text="{Binding LatestSynchronizationStateText}" />
+                    <TextBlock Margin="0,10,0,0"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               FontSize="13"
+                               TextWrapping="Wrap"
+                               Text="{Binding LatestSynchronizationSummaryText}" />
+                    <TextBlock Margin="0,14,0,0"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               FontSize="12"
+                               Visibility="{Binding HasLatestTechnicalSummary, Converter={StaticResource BooleanToVisibilityConverter}}"
+                               Text="{Binding LatestDiagnosticCaptionText}" />
+                    <TextBlock Margin="0,6,0,0"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               FontSize="12"
+                               TextWrapping="Wrap"
+                               Visibility="{Binding HasLatestTechnicalSummary, Converter={StaticResource BooleanToVisibilityConverter}}"
+                               Text="{Binding LatestTechnicalSummaryText}" />
+                        <TextBlock Margin="0,14,0,0"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               FontSize="12"
+                               Text="Dossier des logs" />
+                        <Button Margin="0,6,0,0"
+                            Width="180"
+                            HorizontalAlignment="Left"
+                            Content="Ouvrir le dossier de logs"
+                            Command="{Binding OpenLogsFolderCommand}" />
+                        <TextBlock Margin="0,6,0,0"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Text="{Binding LogsDirectoryPath}" />
+                </StackPanel>
+
+                <Grid Grid.Column="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="14" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="8" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="8" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="8" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="8" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="8" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="8" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Text="Mode"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               FontSize="12" />
+                    <TextBlock Grid.Column="2"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Text="{Binding LatestSynchronizationModeText}" />
+
+                    <TextBlock Grid.Row="2"
+                               Text="Lecture demarree"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               FontSize="12" />
+                    <TextBlock Grid.Row="2"
+                               Grid.Column="2"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Text="{Binding LatestSynchronizationStartedText}" />
+
+                    <TextBlock Grid.Row="4"
+                               Text="Lecture terminee"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               FontSize="12" />
+                    <TextBlock Grid.Row="4"
+                               Grid.Column="2"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Text="{Binding LatestSynchronizationCompletedText}" />
+
+                    <TextBlock Grid.Row="6"
+                               Text="Machines lues"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               FontSize="12" />
+                    <TextBlock Grid.Row="6"
+                               Grid.Column="2"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Text="{Binding LatestSynchronizationMachinesText}" />
+
+                    <TextBlock Grid.Row="8"
+                               Text="Paquets installes lus"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               FontSize="12" />
+                    <TextBlock Grid.Row="8"
+                               Grid.Column="2"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Text="{Binding LatestSynchronizationPackagesText}" />
+
+                    <TextBlock Grid.Row="10"
+                               Text="Elements ignores"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               FontSize="12" />
+                    <TextBlock Grid.Row="10"
+                               Grid.Column="2"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Text="{Binding LatestSynchronizationIgnoredElementsText}" />
+
+                    <TextBlock Grid.Row="12"
+                               Text="Anomalies"
+                               Foreground="{StaticResource SecondaryTextBrush}"
+                               FontSize="12" />
+                    <TextBlock Grid.Row="12"
+                               Grid.Column="2"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Text="{Binding LatestSynchronizationAnomaliesText}" />
+                </Grid>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="6"
+                Background="{StaticResource ApplicationBackgroundBrush}"
+                BorderBrush="{StaticResource SurfaceBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="12"
+                Padding="16">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="220" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel>
+                    <TextBlock Text="Recherche" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
+                    <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Filtre" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}" />
+                    <ComboBox ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding SelectedStatusFilter}" />
+                </StackPanel>
+
+                <TextBlock Grid.Column="4"
+                           VerticalAlignment="Bottom"
+                           FontSize="13"
+                           Foreground="{StaticResource SecondaryTextBrush}"
+                           Text="{Binding ResultCountText}" />
+            </Grid>
+        </Border>
+
+        <DataGrid Grid.Row="8"
+                  ItemsSource="{Binding SyncHistories}"
+                  AutoGenerateColumns="False">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Statut" Binding="{Binding Status}" Width="110" />
+                <DataGridTextColumn Header="Debut lecture" Width="150" Binding="{Binding StartedAtUtc, StringFormat={}{0:dd/MM/yyyy HH:mm}}" />
+                <DataGridTextColumn Header="Fin lecture" Width="150" Binding="{Binding CompletedAtUtc, StringFormat={}{0:dd/MM/yyyy HH:mm}, TargetNullValue=-}" />
+                <DataGridTextColumn Header="Machines lues" Width="100" Binding="{Binding MachinesProcessedCount}" />
+                <DataGridTextColumn Header="Paquets lus" Width="95" Binding="{Binding PackagesProcessedCount}" />
+                <DataGridTextColumn Header="Ignores" Width="90" Binding="{Binding IgnoredElementsCount}" />
+                <DataGridTextColumn Header="Anomalies" Width="95" Binding="{Binding AnomaliesCount}" />
+                <DataGridTextColumn Header="Message" Width="*" Binding="{Binding ErrorMessage, TargetNullValue=-}" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</UserControl>
